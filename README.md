@@ -45,6 +45,7 @@ Deployments update the application code without replacing the browser's IndexedD
 - Multiple cash, bank, and card accounts; transfers between cash and bank accounts.
 - One-time, weekly, monthly, and yearly scheduled bills, manual card statements, overdue indicators, and partial payments.
 - Money borrowed and lent, existing owings, and partial repayments.
+- Edit an owing’s person, notes, due date, original amount, transaction date, and source account. Its original ledger entry and balances update together. Direction can change before repayments; afterward, amounts cannot fall below total repayments and the owing cannot move after a repayment date.
 - Editable Assets, Liabilities, Equity, Income, and Expenses accounts, with account type protection and archiving.
 - Persistent browser storage, cross-tab refresh, conflict detection, and full JSON backup export/import.
 

@@ -38,7 +38,7 @@ export const formTitle = (spec: FormSpec) =>
     transaction: spec.entry ? "Edit transaction" : "Add transaction",
     transfer: "Move your money",
     account: spec.account ? "Edit account" : "Add an account",
-    debt: "Add an owing",
+    debt: spec.debt ? "Edit owing" : "Add an owing",
     repay: "Record a repayment",
     schedule: spec.schedule ? "Edit payment schedule" : "Schedule a payment",
     pay: "Record a payment",
@@ -59,7 +59,20 @@ export default function FinanceForm({
 }) {
   const e = spec.entry,
     a = spec.account,
-    s = spec.schedule;
+    s = spec.schedule,
+    d = spec.debt;
+  const debtOrigin =
+    spec.type === "debt" && d
+      ? state.entries.find((e) => e.debtId === d.id && e.kind !== "repayment")
+      : undefined;
+  const debtSource = debtOrigin
+    ? state.accounts.find((a) => a.id === debtOrigin.accountId)
+    : undefined;
+  const debtRepayments =
+    spec.type === "debt" && d
+      ? state.entries.filter((e) => e.debtId === d.id && e.kind === "repayment")
+      : [];
+  const debtPaid = debtRepayments.reduce((sum, e) => sum + e.amount, 0);
   const [kind, setKind] = useState(
     e?.kind ?? (spec.type === "transfer" ? "transfer" : "expense"),
   );
@@ -69,7 +82,7 @@ export default function FinanceForm({
   const [scheduleKind, setScheduleKind] = useState<"bill" | "card">(
     s?.kind ?? "bill",
   );
-  const [existing, setExisting] = useState(false);
+  const [existing, setExisting] = useState(debtSource?.type === "equity");
   const [error, setError] = useState("");
   const [selectedAccountId, setSelectedAccountId] = useState(
     e?.accountId ?? "",
@@ -86,6 +99,12 @@ export default function FinanceForm({
     ));
   const active = state.accounts.filter((a) => !a.archived);
   const wallets = cashAccounts(state);
+  const debtWallets =
+    debtSource &&
+    ["cash", "bank"].includes(debtSource.kind) &&
+    !wallets.some((a) => a.id === debtSource.id)
+      ? [...wallets, debtSource]
+      : wallets;
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
@@ -133,9 +152,9 @@ export default function FinanceForm({
         };
       } else if (spec.type === "debt") {
         command = {
-          type: "debt.create",
+          type: d ? "debt.update" : "debt.create",
           debt: {
-            id: uid(),
+            id: d?.id ?? uid(),
             person: get("person"),
             direction: get("direction") as Debt["direction"],
             dueDate: get("dueDate"),
@@ -187,8 +206,8 @@ export default function FinanceForm({
       );
     }
   }
-  const amountField = (value?: number) => (
-    <Field label="Amount (PHP)">
+  const amountField = (value?: number, label = "Amount (PHP)") => (
+    <Field label={label}>
       <div className="currency-input">
         <span>₱</span>
         <input
@@ -210,7 +229,7 @@ export default function FinanceForm({
       <input
         type="date"
         name="date"
-        defaultValue={e?.date ?? today()}
+        defaultValue={e?.date ?? debtOrigin?.date ?? today()}
         min="1900-01-01"
         max={
           spec.type === "pay" || spec.type === "repay" ? today() : "2200-12-31"
@@ -227,11 +246,19 @@ export default function FinanceForm({
           : "Payment account"
       }
     >
-      <select name="accountId" required defaultValue={wallets[0]?.id ?? ""}>
+      <select
+        name="accountId"
+        required
+        defaultValue={
+          debtOrigin && debtSource?.type !== "equity"
+            ? debtOrigin.accountId
+            : (wallets[0]?.id ?? "")
+        }
+      >
         <option value="" disabled>
           Select an account
         </option>
-        {accountOptions(wallets)}
+        {accountOptions(spec.type === "debt" ? debtWallets : wallets)}
       </select>
     </Field>
   );
@@ -474,10 +501,17 @@ export default function FinanceForm({
       {spec.type === "debt" && (
         <>
           <Field label="Who owes whom?">
-            <select name="direction">
+            <select
+              name="direction"
+              defaultValue={d?.direction ?? "receivable"}
+              disabled={debtRepayments.length > 0}
+            >
               <option value="receivable">Someone owes me</option>
               <option value="payable">I owe someone</option>
             </select>
+            {debtRepayments.length > 0 && (
+              <input type="hidden" name="direction" value={d!.direction} />
+            )}
           </Field>
           <Field label="Person’s name">
             <input
@@ -485,9 +519,25 @@ export default function FinanceForm({
               maxLength={200}
               placeholder="e.g. Miguel Santos"
               required
+              defaultValue={d?.person}
             />
           </Field>
-          {amountField()}
+          {amountField(
+            debtOrigin?.amount,
+            d ? "Original amount (PHP)" : "Amount (PHP)",
+          )}
+          {d && (
+            <div className="form-summary">
+              <span>{money(debtPaid)} already repaid</span>
+              <strong>{money(debtRemaining(state, d))} outstanding</strong>
+            </div>
+          )}
+          {debtRepayments.length > 0 && (
+            <p className="form-hint">
+              Repayments stay linked. The original amount must cover what’s
+              already been repaid, and direction stays fixed.
+            </p>
+          )}
           <label className="checkbox-field">
             <input
               type="checkbox"
@@ -505,6 +555,7 @@ export default function FinanceForm({
                 name="dueDate"
                 min="1900-01-01"
                 max="2200-12-31"
+                defaultValue={d?.dueDate}
               />
             </Field>
           </div>
@@ -514,8 +565,15 @@ export default function FinanceForm({
               maxLength={1000}
               placeholder="A little context for later"
               rows={2}
+              defaultValue={d?.notes}
             />
           </Field>
+          {d && (
+            <p className="form-hint">
+              Changing the original amount, transaction date, or account updates
+              the original ledger entry and account balances.
+            </p>
+          )}
         </>
       )}
       {spec.type === "repay" && (

@@ -264,7 +264,7 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("entry.save"), entry: entrySchema }),
   z.object({ type: z.literal("entry.delete"), id: idSchema }),
   z.object({
-    type: z.literal("debt.create"),
+    type: z.enum(["debt.create", "debt.update"]),
     debt: debtSchema,
     amount: amountSchema,
     date: dateSchema,
@@ -456,16 +456,74 @@ export function applyCommand(
     state.entries = state.entries.filter((x) => x.id !== e.id);
     if (e.debtId && e.kind !== "repayment")
       state.debts = state.debts.filter((d) => d.id !== e.debtId);
-  } else if (command.type === "debt.create") {
-    if (state.debts.some((d) => d.id === command.debt.id))
-      throw new Error("This owing already exists.");
+  } else if (command.type === "debt.create" || command.type === "debt.update") {
     const debt = command.debt;
-    const target = special(debt.direction);
-    const source = command.existing ? equity() : cash(command.accountId);
-    state.debts.push(debt);
+    const previous = state.debts.find((d) => d.id === debt.id);
+    const origin =
+      command.type === "debt.update"
+        ? state.entries.find(
+            (e) => e.debtId === debt.id && e.kind !== "repayment",
+          )
+        : undefined;
+    if (command.type === "debt.create" && previous)
+      throw new Error("This owing already exists.");
+    if (command.type === "debt.update" && (!previous || !origin))
+      throw new Error(
+        "Owing no longer exists. Reopen the Owings page and try again.",
+      );
+    const repayments = state.entries.filter(
+      (e) => e.debtId === debt.id && e.kind === "repayment",
+    );
+    const paid = repayments.reduce((sum, e) => sum + e.amount, 0);
+    if (command.amount < paid)
+      throw new Error(
+        `Original amount cannot be less than the ${money(paid)} already repaid.`,
+      );
+    if (repayments.length && previous?.direction !== debt.direction)
+      throw new Error(
+        "Direction cannot change after a repayment. Correct the repayments first.",
+      );
+    if (repayments.some((e) => e.date < command.date))
+      throw new Error(
+        "The owing date cannot be later than an existing repayment.",
+      );
+    // Unchanged archived accounts may keep their historical posting. A newly
+    // selected source or debt account must still be active.
+    const priorSource = origin
+      ? state.accounts.find((a) => a.id === origin.accountId)
+      : undefined;
+    const source = command.existing
+      ? priorSource?.type === "equity"
+        ? priorSource
+        : equity()
+      : priorSource?.id === command.accountId &&
+          ["cash", "bank"].includes(priorSource.kind)
+        ? priorSource
+        : cash(command.accountId);
+    const target =
+      previous?.direction === debt.direction && origin
+        ? state.accounts.find((a) => a.id === origin.offsetAccountId)!
+        : special(debt.direction);
+    state.debts = previous
+      ? state.debts.map((d) => (d.id === debt.id ? debt : d))
+      : [...state.debts, debt];
+    if (previous)
+      state.entries = state.entries.map((e) =>
+        e.debtId === debt.id && e.kind === "repayment"
+          ? {
+              ...e,
+              payee: debt.person,
+              description:
+                e.description === `Repayment · ${previous.person}`
+                  ? `Repayment · ${debt.person}`
+                  : e.description,
+            }
+          : e,
+      );
     const receivable = debt.direction === "receivable";
     append(
       {
+        ...(origin ? { id: origin.id } : {}),
         kind: receivable ? "lend" : "borrow",
         date: command.date,
         amount: command.amount,

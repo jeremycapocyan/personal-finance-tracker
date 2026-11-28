@@ -1749,18 +1749,30 @@ export default function FinanceApp({
                                 {money(remaining)}
                               </td>
                               <td className="align-right">
-                                {remaining > 0 ? (
+                                <div className="owing-actions">
                                   <button
                                     className="button secondary small"
+                                    aria-label={`Edit owing for ${d.person}`}
                                     onClick={() =>
-                                      setForm({ type: "repay", debt: d })
+                                      setForm({ type: "debt", debt: d })
                                     }
                                   >
-                                    Record repayment
+                                    <Pencil size={14} />
+                                    Edit
                                   </button>
-                                ) : (
-                                  <Badge tone="green">Settled</Badge>
-                                )}
+                                  {remaining > 0 ? (
+                                    <button
+                                      className="button secondary small"
+                                      onClick={() =>
+                                        setForm({ type: "repay", debt: d })
+                                      }
+                                    >
+                                      Record repayment
+                                    </button>
+                                  ) : (
+                                    <Badge tone="green">Settled</Badge>
+                                  )}
+                                </div>
                               </td>
                             </tr>
                           );

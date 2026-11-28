@@ -77,7 +77,7 @@ export type Command =
   | { type: "entry.save"; entry: EntryInput }
   | { type: "entry.delete"; id: string }
   | {
-      type: "debt.create";
+      type: "debt.create" | "debt.update";
       debt: Debt;
       amount: number;
       date: string;

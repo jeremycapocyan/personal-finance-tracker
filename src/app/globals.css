@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+.owing-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .local-banner {
   min-height: 36px;
   padding: 8px 39px;
