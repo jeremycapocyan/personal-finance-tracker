@@ -1,5 +1,319 @@
 @import "tailwindcss";
 
+.monthly-coverage {
+  margin-bottom: 24px;
+  padding: 23px 24px;
+  overflow: hidden;
+}
+.coverage-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+}
+.coverage-heading h2 {
+  font-size: 19px;
+  line-height: 1.4;
+  letter-spacing: -0.45px;
+  margin-top: 7px;
+  color: #394b58;
+}
+.coverage-heading p {
+  font-size: 13px;
+  line-height: 1.8;
+  color: #6d7d89;
+  margin-top: 5px;
+}
+.coverage-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+  margin: 24px 0;
+}
+.coverage-grid > div {
+  min-width: 0;
+  padding-right: 18px;
+  border-right: 1px solid #e7edf1;
+}
+.coverage-grid > div:last-child {
+  border: 0;
+  padding: 0;
+}
+.coverage-grid > div > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #6b7e8c;
+  font-size: 13px;
+}
+.coverage-grid strong {
+  display: block;
+  font-size: 25px;
+  font-weight: 600;
+  letter-spacing: -0.6px;
+  color: #415869;
+  margin: 12px 0 7px;
+  font-variant-numeric: tabular-nums;
+}
+.coverage-grid small {
+  display: block;
+  color: #778896;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.coverage-result {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  background: #edf4f0;
+  border: 1px solid #dbe9e0;
+  border-radius: 8px;
+  padding: 17px;
+}
+.coverage-status-icon {
+  display: grid;
+  place-items: center;
+  color: #597f69;
+  min-width: 29px;
+}
+.coverage-result > div:nth-child(2) {
+  flex: 1;
+}
+.coverage-result h3 {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #4a6f58;
+}
+.coverage-result p {
+  font-size: 12px;
+  line-height: 1.7;
+  color: #6d8575;
+  margin-top: 3px;
+}
+.coverage-result-amount {
+  text-align: right;
+}
+.coverage-result-amount small {
+  display: block;
+  font-size: 11px;
+  color: #6b8472;
+  line-height: 1.5;
+}
+.coverage-result-amount strong {
+  font-size: 24px;
+  letter-spacing: -0.6px;
+  color: #4e755c;
+  display: block;
+  margin-top: 5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.monthly-coverage.shortfall .coverage-result {
+  background: #fcf1ed;
+  border-color: #efdcd3;
+}
+.monthly-coverage.shortfall .coverage-status-icon,
+.monthly-coverage.shortfall .coverage-result h3,
+.monthly-coverage.shortfall .coverage-result-amount strong {
+  color: #a3624c;
+}
+.monthly-coverage.shortfall .coverage-result p,
+.monthly-coverage.shortfall .coverage-result-amount small {
+  color: #906e5f;
+}
+.monthly-coverage.nothing_due .coverage-result {
+  background: #f2f5f7;
+  border-color: #e3e9ee;
+}
+.monthly-coverage.nothing_due .coverage-status-icon,
+.monthly-coverage.nothing_due .coverage-result h3,
+.monthly-coverage.nothing_due .coverage-result-amount strong {
+  color: #607887;
+}
+.monthly-coverage.nothing_due .coverage-result p,
+.monthly-coverage.nothing_due .coverage-result-amount small {
+  color: #748895;
+}
+.coverage-meter {
+  height: 5px;
+  border-radius: 4px;
+  background: #edf0f2;
+  margin-top: 13px;
+  overflow: hidden;
+}
+.coverage-meter > span {
+  height: 100%;
+  display: block;
+  background: #7f9a89;
+  border-radius: 4px;
+}
+.monthly-coverage.shortfall .coverage-meter > span {
+  background: #bc9282;
+}
+.coverage-footnote {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  margin-top: 16px;
+}
+.coverage-footnote p {
+  font-size: 11px;
+  color: #758694;
+  line-height: 1.8;
+  max-width: 730px;
+}
+.coverage-footnote .text-button {
+  margin-top: 1px;
+}
+.coverage-earlier {
+  border-top: 1px solid #e5ebef;
+  margin-top: 18px;
+  padding-top: 16px;
+}
+.coverage-earlier summary {
+  font-size: 13px;
+  color: #657c8c;
+  cursor: pointer;
+  line-height: 1.8;
+}
+.coverage-earlier-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-top: 1px solid #edf1f4;
+  padding: 14px 0;
+}
+.coverage-earlier-row:first-child {
+  margin-top: 12px;
+}
+.coverage-earlier-row > div {
+  flex: 1;
+  min-width: 0;
+}
+.coverage-earlier-row strong {
+  font-size: 13px;
+  color: #5c7383;
+}
+.coverage-earlier-row small {
+  display: block;
+  font-size: 12px;
+  color: #748895;
+  margin-top: 5px;
+}
+.month-payment-totals {
+  margin-top: 0;
+}
+@media (max-width: 1000px) {
+  .coverage-heading {
+    align-items: flex-start;
+  }
+  .coverage-heading h2 {
+    font-size: 18px;
+  }
+  .coverage-heading p {
+    font-size: 12px;
+  }
+  .coverage-grid {
+    gap: 15px;
+  }
+  .coverage-grid > div > span {
+    font-size: 12px;
+  }
+  .coverage-grid strong {
+    font-size: 24px;
+  }
+  .coverage-footnote {
+    flex-wrap: wrap;
+    gap: 9px;
+  }
+  .coverage-result-amount strong {
+    font-size: 22px;
+  }
+}
+@media (max-width: 540px) {
+  .monthly-coverage {
+    padding: 20px 17px;
+    margin-bottom: 18px;
+  }
+  .coverage-heading {
+    flex-direction: column;
+    gap: 14px;
+  }
+  .coverage-heading h2 {
+    font-size: 19px;
+  }
+  .coverage-grid {
+    grid-template-columns: 1fr;
+    gap: 15px;
+    margin: 23px 0;
+  }
+  .coverage-grid > div {
+    border-right: 0;
+    padding: 0;
+    border-bottom: 1px solid #e8edf1;
+    padding-bottom: 14px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 12px;
+    row-gap: 6px;
+  }
+  .coverage-grid > div:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+  .coverage-grid strong {
+    margin: 0;
+    grid-row: 1/3;
+    grid-column: 2;
+    align-self: center;
+    font-size: 23px;
+  }
+  .coverage-grid small {
+    font-size: 11px;
+  }
+  .coverage-grid > div > span {
+    font-size: 12px;
+  }
+  .coverage-result {
+    padding: 15px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .coverage-result > div:nth-child(2) {
+    flex-basis: 75%;
+  }
+  .coverage-result h3 {
+    font-size: 14px;
+  }
+  .coverage-result-amount {
+    width: 100%;
+    text-align: left;
+    padding-top: 12px;
+    border-top: 1px solid #dce6df;
+    margin-top: 3px;
+  }
+  .coverage-result-amount strong {
+    font-size: 26px;
+  }
+  .coverage-footnote p {
+    font-size: 11px;
+  }
+  .coverage-earlier-row {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .coverage-earlier-row > div {
+    flex-basis: 60%;
+  }
+  .coverage-earlier-row > .button {
+    margin-left: auto;
+  }
+  .month-payment-totals > span {
+    font-size: 10px;
+  }
+}
+
 .owing-actions {
   display: flex;
   align-items: center;

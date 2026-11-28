@@ -1,5 +1,68 @@
-import { balance, today } from "./finance";
+import { balance, occurrences, today } from "./finance";
 import type { FinanceState } from "./types";
+
+export function monthDates(month: string) {
+  if (!/^(19\d{2}|20\d{2}|21\d{2}|2200)-(0[1-9]|1[0-2])$/.test(month))
+    throw new Error("Choose a valid reporting month.");
+  const [year, number] = month.split("-").map(Number);
+  return {
+    start: `${month}-01`,
+    end: new Date(Date.UTC(year, number, 0)).toISOString().slice(0, 10),
+  };
+}
+
+/** Reserve current liquid funds against unpaid scheduled payments, not expenses
+ * already reflected in those funds. The chosen month controls the due horizon. */
+export function monthlyCoverage(
+  state: FinanceState,
+  month: string,
+  asOf = today(),
+) {
+  const { start, end } = monthDates(month);
+  const calendar = occurrences(state, end, asOf);
+  const monthlyItems = calendar.filter((o) => o.date >= start);
+  const activeMonth = monthlyItems.filter((o) => !o.schedule.archived);
+  const earlierUnpaid = calendar.filter(
+    (o) => o.date < start && o.remaining > 0 && !o.schedule.archived,
+  );
+  const available = state.accounts
+    .filter((a) => !a.archived && (a.kind === "cash" || a.kind === "bank"))
+    .reduce((sum, a) => sum + balance(state, a.id, asOf), 0);
+  const monthRemaining = activeMonth.reduce((sum, o) => sum + o.remaining, 0);
+  const earlierRemaining = earlierUnpaid.reduce(
+    (sum, o) => sum + o.remaining,
+    0,
+  );
+  const required = monthRemaining + earlierRemaining;
+  const afterPayments = available - required;
+  return {
+    month,
+    start,
+    end,
+    asOf,
+    monthlyItems,
+    earlierUnpaid,
+    available,
+    monthRemaining,
+    earlierRemaining,
+    required,
+    afterPayments,
+    scheduled: activeMonth.reduce((sum, o) => sum + o.schedule.amount, 0),
+    paid: activeMonth.reduce((sum, o) => sum + o.paid, 0),
+    status:
+      required === 0
+        ? ("nothing_due" as const)
+        : afterPayments >= 0
+          ? ("covered" as const)
+          : ("shortfall" as const),
+    shortfall: Math.max(0, -afterPayments),
+    coveragePercent:
+      required === 0
+        ? 100
+        : Math.max(0, Math.min(100, Math.floor((available / required) * 100))),
+  };
+}
+export type MonthlyCoverageSummary = ReturnType<typeof monthlyCoverage>;
 export function periodTotals(state: FinanceState, month: string) {
   const lines = state.entries
     .filter((e) => e.date.startsWith(month) && e.date <= today())

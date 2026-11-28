@@ -53,6 +53,14 @@ CSV exports contain the filtered transaction list. Use the full JSON backup to r
 
 ## Accounting
 
+### Monthly payment coverage
+
+Use the reporting-month picker on Overview or Bills & payments to review a complete calendar of scheduled bills and card statements for that month, including months beyond the 60-day dashboard reminder window. Monthly totals show scheduled amounts, amounts already paid toward those items, and what remains.
+
+The coverage check compares **current cash and bank balances in active accounts** with unpaid scheduled payments due by the selected month's end. It reserves funds for older unpaid payments too, and shows either the amount left or the shortfall. Payments already recorded through the calendar reduce both account balances and their linked occurrence's remaining amount, so they are not subtracted twice. On Bills & payments, expand the earlier-unpaid section to review and record those payments.
+
+As selected for this version, this check covers scheduled bills and credit card payments only. Everyday spending budgets, personal owings, credit limits, receivables, and expected future income are not included. Enter every bill and card statement as a schedule, and record payments from the payment calendar. A covered status describes the listed scheduled payments, not all possible spending. The check always uses current balances and recorded payment status, even when viewing an earlier or later month. Archived schedules do not reserve funds.
+
 Amounts are integer centavos. Transactions create two balanced journal lines; balances are calculated from those lines.
 
 | Action              | Debit                 | Credit           |

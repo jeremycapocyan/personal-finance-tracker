@@ -53,7 +53,14 @@ import {
   occurrences,
   today,
 } from "@/lib/finance";
-import { chartData, overview, periodTotals, spendingData } from "@/lib/reports";
+import {
+  chartData,
+  monthlyCoverage,
+  overview,
+  periodTotals,
+  spendingData,
+} from "@/lib/reports";
+import MonthlyCoverage from "./monthly-coverage";
 import type {
   Account,
   AccountType,
@@ -289,6 +296,8 @@ export default function FinanceApp({
     period = periodTotals(state, month),
     spending = spendingData(state, month);
   const allOccurrences = useMemo(() => occurrences(state), [state]);
+  const coverage = useMemo(() => monthlyCoverage(state, month), [state, month]);
+  const monthlyOccurrences = coverage.monthlyItems;
   const upcoming = allOccurrences.filter(
     (o) => o.remaining > 0 && !o.schedule.archived,
   );
@@ -402,7 +411,10 @@ export default function FinanceApp({
   }
   function shiftMonth(step: number) {
     const [y, m] = month.split("-").map(Number);
-    setMonth(new Date(Date.UTC(y, m - 1 + step, 1)).toISOString().slice(0, 7));
+    const next = new Date(Date.UTC(y, m - 1 + step, 1))
+      .toISOString()
+      .slice(0, 7);
+    if (next >= "1900-01" && next <= "2200-12") setMonth(next);
   }
   function exportCsv() {
     const rows = [
@@ -821,6 +833,8 @@ export default function FinanceApp({
                           : page === "Owings"
                             ? "debt"
                             : "transaction",
+                    defaultDate:
+                      month === today().slice(0, 7) ? today() : `${month}-01`,
                   })
                 }
               >
@@ -836,7 +850,9 @@ export default function FinanceApp({
             </div>
           </div>
 
-          {(page === "Overview" || page === "Transactions") && (
+          {(page === "Overview" ||
+            page === "Transactions" ||
+            page === "Bills & payments") && (
             <div className="period-row">
               <div className="period-picker">
                 <CalendarDays size={16} />
@@ -847,7 +863,11 @@ export default function FinanceApp({
                   min="1900-01"
                   max="2200-12"
                   onChange={(e) => {
-                    if (/^\d{4}-\d{2}$/.test(e.target.value))
+                    if (
+                      /^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value) &&
+                      e.target.value >= "1900-01" &&
+                      e.target.value <= "2200-12"
+                    )
                       setMonth(e.target.value);
                   }}
                 />
@@ -875,6 +895,24 @@ export default function FinanceApp({
             </div>
           )}
 
+          {(page === "Overview" || page === "Bills & payments") && (
+            <MonthlyCoverage
+              summary={coverage}
+              onSchedule={() =>
+                setForm({
+                  type: "schedule",
+                  defaultDate:
+                    month === today().slice(0, 7) ? today() : `${month}-01`,
+                })
+              }
+              onManage={
+                page === "Overview"
+                  ? () => navigate("Bills & payments")
+                  : undefined
+              }
+              onPay={page === "Bills & payments" ? pay : undefined}
+            />
+          )}
           {page === "Overview" && (
             <>
               <div className="stats-grid">
@@ -1450,37 +1488,30 @@ export default function FinanceApp({
 
           {page === "Bills & payments" && (
             <>
-              <div className="stats-grid three">
-                <Stat
-                  title="Upcoming payments"
-                  value={money(
-                    upcoming
-                      .filter((o) => o.date >= today())
-                      .reduce((n, o) => n + o.remaining, 0),
-                  )}
-                  icon={CalendarDays}
-                  subtitle="Due within the next 60 days"
-                />
-                <Stat
-                  title="Overdue"
-                  value={money(overdue.reduce((n, o) => n + o.remaining, 0))}
-                  icon={Bell}
-                  subtitle={`${overdue.length} payments need your attention`}
-                />
-                <Stat
-                  title="Active schedules"
-                  value={String(
-                    state.schedules.filter((s) => !s.archived).length,
-                  )}
-                  icon={ReceiptText}
-                  subtitle="Bills, subscriptions & card statements"
-                />
+              <div className="mini-stats month-payment-totals">
+                <span>
+                  Scheduled this month
+                  <strong>{money(coverage.scheduled)}</strong>
+                </span>
+                <span>
+                  Paid toward these bills
+                  <strong className="positive">{money(coverage.paid)}</strong>
+                </span>
+                <span>
+                  Active schedules
+                  <strong>
+                    {state.schedules.filter((s) => !s.archived).length}
+                  </strong>
+                </span>
               </div>
               <section className="panel">
                 <div className="panel-heading">
                   <div>
-                    <h2>Your payment calendar</h2>
-                    <p>Record payments here after you’ve made them.</p>
+                    <h2>Monthly payment calendar</h2>
+                    <p>
+                      Bills and card statements due in the selected month.
+                      Record payments after you’ve made them.
+                    </p>
                   </div>
                   <div className="segmented">
                     {["unpaid", "paid", "all"].map((f) => (
@@ -1498,7 +1529,7 @@ export default function FinanceApp({
                     ))}
                   </div>
                 </div>
-                {allOccurrences.filter(
+                {monthlyOccurrences.filter(
                   (o) =>
                     paymentFilter === "all" ||
                     (paymentFilter === "paid"
@@ -1517,7 +1548,7 @@ export default function FinanceApp({
                         </tr>
                       </thead>
                       <tbody>
-                        {allOccurrences
+                        {monthlyOccurrences
                           .filter(
                             (o) =>
                               paymentFilter === "all" ||
@@ -1564,7 +1595,9 @@ export default function FinanceApp({
                                 >
                                   {o.status === "partial"
                                     ? "Partially paid"
-                                    : o.status}
+                                    : o.schedule.archived && o.remaining > 0
+                                      ? "archived"
+                                      : o.status}
                                 </Badge>
                               </td>
                               <td className="align-right amount">
@@ -1578,6 +1611,8 @@ export default function FinanceApp({
                                   >
                                     Record payment
                                   </button>
+                                ) : o.schedule.archived && o.remaining > 0 ? (
+                                  <Badge>Archived</Badge>
                                 ) : (
                                   <Check
                                     size={17}
@@ -1595,7 +1630,7 @@ export default function FinanceApp({
                     title={
                       paymentFilter === "paid"
                         ? "No paid items yet."
-                        : "Nothing on the calendar."
+                        : "Nothing due in this month."
                     }
                     text="Schedule a bill or credit card payment to keep track of what’s due."
                   />
@@ -1606,7 +1641,7 @@ export default function FinanceApp({
                   <div>
                     <h2>Payment schedules</h2>
                     <p>
-                      Manage recurring bills and manually entered card
+                      All schedules: recurring bills and manually entered card
                       statements.
                     </p>
                   </div>

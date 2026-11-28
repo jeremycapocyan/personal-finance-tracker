@@ -32,6 +32,7 @@ export type FormSpec = {
   debt?: Debt;
   schedule?: Schedule;
   occurrence?: Occurrence;
+  defaultDate?: string;
 };
 export const formTitle = (spec: FormSpec) =>
   ({
@@ -659,7 +660,7 @@ export default function FinanceForm({
                     name="startDate"
                     type="date"
                     required
-                    defaultValue={s?.startDate ?? today()}
+                    defaultValue={s?.startDate ?? spec.defaultDate ?? today()}
                     min="1900-01-01"
                     max="2200-12-31"
                   />

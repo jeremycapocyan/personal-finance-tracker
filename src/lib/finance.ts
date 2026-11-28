@@ -146,8 +146,9 @@ export function occurrenceDates(schedule: Schedule, through: string): string[] {
 export function occurrences(
   state: FinanceState,
   through?: string,
+  asOf = today(),
 ): Occurrence[] {
-  const now = today();
+  const now = asOf;
   const horizon =
     through ??
     new Date(Date.parse(`${now}T00:00:00Z`) + 60 * 86400000)
@@ -159,7 +160,10 @@ export function occurrences(
         .map((date) => {
           const paid = state.entries
             .filter(
-              (e) => e.scheduleId === schedule.id && e.occurrenceDate === date,
+              (e) =>
+                e.scheduleId === schedule.id &&
+                e.occurrenceDate === date &&
+                e.date <= asOf,
             )
             .reduce((s, e) => s + e.amount, 0);
           const remaining = Math.max(0, schedule.amount - paid);
