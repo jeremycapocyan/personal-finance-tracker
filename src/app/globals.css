@@ -4208,3 +4208,148 @@ td strong,
     width: auto;
   }
 }
+/* Future cash flow planning */
+.projections {
+  display: grid;
+  gap: 24px;
+}
+.projections .panel,
+.projections .stats-grid {
+  margin-bottom: 0;
+}
+.projection-controls {
+  padding: 24px;
+  display: grid;
+  gap: 18px;
+}
+.projection-controls h2 {
+  margin: 7px 0;
+}
+.projection-controls p,
+.projection-result p {
+  color: var(--muted, #707a83);
+  line-height: 1.65;
+}
+.projection-date-controls {
+  display: flex;
+  gap: 24px;
+  align-items: end;
+  flex-wrap: wrap;
+}
+.projection-date-controls .field {
+  min-width: 180px;
+  max-width: 240px;
+  margin: 0;
+}
+.projection-date-controls .segmented {
+  margin-bottom: 2px;
+}
+.projection-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.projection-stat > span {
+  font-size: 14px;
+  color: #707a83;
+  line-height: 1.5;
+}
+.projection-stat > strong {
+  font-size: clamp(20px, 1.8vw, 28px);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.projection-result {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  padding: 24px;
+  background: #f6faf8;
+  border-color: #cbded4;
+}
+.projection-result > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #517866;
+}
+.projection-result h2 {
+  font-size: 18px;
+  margin: 0 0 7px;
+}
+.projection-result p {
+  font-size: 14px;
+  margin: 5px 0;
+}
+.projection-result.has-gap {
+  background: #fff9f5;
+  border-color: #e5cbb8;
+}
+.projection-result.has-gap > svg {
+  color: #ab673c;
+}
+.projection-chart {
+  height: 300px;
+  width: 100%;
+  padding: 0 8px;
+}
+.projection-note {
+  font-size: 14px;
+  color: #707a83;
+  line-height: 1.7;
+  margin: 0;
+}
+.panel > .projection-note {
+  padding: 6px 24px 22px;
+}
+.projection-detail {
+  display: block;
+  font-size: 13px;
+  color: #7c858e;
+  margin-top: 5px;
+}
+.projection-pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 20px;
+  padding: 18px;
+  font-size: 14px;
+}
+.projections .negative {
+  color: #b34f4f;
+}
+.projections .notice {
+  font-size: 14px;
+  line-height: 1.7;
+  padding: 18px 24px;
+}
+@media (max-width: 760px) {
+  .projections {
+    gap: 18px;
+  }
+  .projection-controls,
+  .projection-result {
+    padding: 20px;
+  }
+  .projection-date-controls {
+    align-items: stretch;
+    gap: 18px;
+  }
+  .projection-date-controls .field {
+    max-width: none;
+    width: 100%;
+  }
+  .projection-stat > strong {
+    font-size: 21px;
+  }
+  .projection-result {
+    gap: 12px;
+  }
+  .projection-chart {
+    height: 260px;
+  }
+  .projections .panel-heading {
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+}

@@ -44,6 +44,7 @@ Deployments update the application code without replacing the browser's IndexedD
 - Income, expenses, credit card purchases, opening balances, editing/deletion, search, monthly/account/type filters, pagination, and CSV export.
 - Multiple cash, bank, and card accounts; transfers between cash and bank accounts.
 - One-time, weekly, monthly, and yearly scheduled bills, manual card statements, overdue indicators, and partial payments.
+- Future cash flow projections up to five years ahead, recurring expected income, partial income receipts, monthly forecasts, and dated funding-gap warnings.
 - Money borrowed and lent, existing owings, and partial repayments.
 - Edit an owing’s person, notes, due date, original amount, transaction date, and source account. Its original ledger entry and balances update together. Direction can change before repayments; afterward, amounts cannot fall below total repayments and the owing cannot move after a repayment date.
 - Editable Assets, Liabilities, Equity, Income, and Expenses accounts, with account type protection and archiving.
@@ -52,6 +53,18 @@ Deployments update the application code without replacing the browser's IndexedD
 CSV exports contain the filtered transaction list. Use the full JSON backup to restore the complete tracker.
 
 ## Accounting
+
+### Future projections and expected income
+
+Open **Projections** and choose a 30-day, 90-day, one-year, or custom horizon up to five years ahead. **Plan income** adds one-time, weekly, monthly, or yearly expected income with an income category and receiving cash/bank account. **Plan a bill** adds future bills or card statements. Income plans can be edited before receipts are recorded, and renamed or archived afterward. To change recorded financial terms, archive the old plan and create a new one.
+
+The projection starts with today's funds in active cash/bank accounts. It adds unreceived income on its expected date, subtracts unpaid scheduled bills/card payments, and includes future-dated ledger transactions that change cash/bank funds. Internal transfers and credit-card purchases have no combined cash effect. Older unpaid bills reserve funds today; overdue expected income is excluded until its date is revised or a receipt is recorded. The **Include expected inflows** switch compares a scenario without future positive cash movements.
+
+The dated timeline shows the balance after each event, including a first funding gap, lowest balance, and extra funds needed across the horizon. Outflows are processed before inflows on the same day, so it can flag a timing shortage even when the ending balance is positive. The chart shows daily closing balances; the timeline exposes temporary within-day gaps. Monthly summaries carry balances through quiet months too. Combined funds do not guarantee that a particular payment account is funded; transfer money as needed.
+
+An income plan never changes actual balances. Use **Record receipt** in the expected-income calendar when money actually arrives, including partial receipts. Receipts post actual income and reduce the projected amount still expected, preventing double counting. Use this linked receipt action rather than entering the same income separately in Transactions. Correct a receipt by deleting it from Transactions and recording it again. Backups include income plans and receipts; existing backups remain compatible.
+
+Projections estimate the listed events only. They exclude unplanned daily spending and owings without dated ledger transactions. The Overview monthly payment check remains a separate, conservative check using current funds and scheduled bills/card payments only.
 
 ### Monthly payment coverage
 

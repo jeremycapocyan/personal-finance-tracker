@@ -26,6 +26,8 @@ export type FormSpec = {
     | "debt"
     | "repay"
     | "schedule"
+    | "incomeSchedule"
+    | "receive"
     | "pay";
   entry?: Entry;
   account?: Account;
@@ -43,6 +45,10 @@ export const formTitle = (spec: FormSpec) =>
     repay: "Record a repayment",
     schedule: spec.schedule ? "Edit payment schedule" : "Schedule a payment",
     pay: "Record a payment",
+    incomeSchedule: spec.schedule
+      ? "Edit expected income"
+      : "Plan expected income",
+    receive: "Record income received",
   })[spec.type];
 
 export default function FinanceForm({
@@ -80,8 +86,8 @@ export default function FinanceForm({
   const [accountType, setAccountType] = useState<Account["type"]>(
     a?.type ?? "asset",
   );
-  const [scheduleKind, setScheduleKind] = useState<"bill" | "card">(
-    s?.kind ?? "bill",
+  const [scheduleKind, setScheduleKind] = useState<Schedule["kind"]>(
+    s?.kind ?? (spec.type === "incomeSchedule" ? "income" : "bill"),
   );
   const [existing, setExisting] = useState(debtSource?.type === "equity");
   const [error, setError] = useState("");
@@ -175,7 +181,7 @@ export default function FinanceForm({
           accountId: get("accountId"),
           description: get("description"),
         };
-      } else if (spec.type === "schedule") {
+      } else if (spec.type === "schedule" || spec.type === "incomeSchedule") {
         const schedule: Schedule = lockedSchedule
           ? { ...s!, name: get("name"), archived: get("archived") === "on" }
           : {
@@ -187,12 +193,15 @@ export default function FinanceForm({
               endDate: get("endDate"),
               frequency: get("frequency") as Schedule["frequency"],
               targetAccountId: get("targetAccountId"),
+              ...(scheduleKind === "income"
+                ? { destinationAccountId: get("destinationAccountId") }
+                : {}),
               archived: get("archived") === "on",
             };
         command = { type: "schedule.save", schedule };
       } else {
         command = {
-          type: "schedule.pay",
+          type: spec.type === "receive" ? "schedule.receive" : "schedule.pay",
           scheduleId: spec.occurrence!.schedule.id,
           occurrenceDate: spec.occurrence!.date,
           amount: cents(get("amount")),
@@ -233,7 +242,9 @@ export default function FinanceForm({
         defaultValue={e?.date ?? debtOrigin?.date ?? today()}
         min="1900-01-01"
         max={
-          spec.type === "pay" || spec.type === "repay" ? today() : "2200-12-31"
+          ["pay", "repay", "receive"].includes(spec.type)
+            ? today()
+            : "2200-12-31"
         }
         required
       />
@@ -242,7 +253,8 @@ export default function FinanceForm({
   const cashField = (
     <Field
       label={
-        spec.type === "repay" && spec.debt?.direction === "receivable"
+        spec.type === "receive" ||
+        (spec.type === "repay" && spec.debt?.direction === "receivable")
           ? "Receive into"
           : "Payment account"
       }
@@ -253,7 +265,9 @@ export default function FinanceForm({
         defaultValue={
           debtOrigin && debtSource?.type !== "equity"
             ? debtOrigin.accountId
-            : (wallets[0]?.id ?? "")
+            : (spec.occurrence?.schedule.destinationAccountId ??
+              wallets[0]?.id ??
+              "")
         }
       >
         <option value="" disabled>
@@ -266,7 +280,9 @@ export default function FinanceForm({
   const accountUsed = Boolean(
     a &&
     (state.entries.some((e) => e.lines.some((l) => l.accountId === a.id)) ||
-      state.schedules.some((s) => s.targetAccountId === a.id)),
+      state.schedules.some(
+        (s) => s.targetAccountId === a.id || s.destinationAccountId === a.id,
+      )),
   );
   return (
     <form onSubmit={onSubmit} className="finance-form">
@@ -600,40 +616,52 @@ export default function FinanceForm({
           </Field>
         </>
       )}
-      {spec.type === "schedule" && (
+      {(spec.type === "schedule" || spec.type === "incomeSchedule") && (
         <>
-          <Field label="Payment name">
+          <Field
+            label={scheduleKind === "income" ? "Income name" : "Payment name"}
+          >
             <input
               name="name"
               required
               maxLength={200}
-              placeholder="e.g. Internet subscription"
+              placeholder={
+                scheduleKind === "income"
+                  ? "e.g. Monthly salary"
+                  : "e.g. Internet subscription"
+              }
               defaultValue={s?.name}
             />
           </Field>
           {lockedSchedule ? (
             <div className="notice">
-              Payments have been recorded against this schedule. You can rename
-              or archive it. To change the amount or dates, create a new
-              schedule.
+              Payments or receipts have been recorded against this schedule. You
+              can rename or archive it. To change the amount or dates, create a
+              new schedule.
             </div>
           ) : (
             <>
-              <Field label="Payment type">
-                <select
-                  value={scheduleKind}
-                  onChange={(e) =>
-                    setScheduleKind(e.target.value as "bill" | "card")
-                  }
-                >
-                  <option value="bill">Bill or subscription</option>
-                  <option value="card">Credit card statement</option>
-                </select>
-              </Field>
+              {scheduleKind !== "income" && (
+                <Field label="Payment type">
+                  <select
+                    value={scheduleKind}
+                    onChange={(e) =>
+                      setScheduleKind(e.target.value as "bill" | "card")
+                    }
+                  >
+                    <option value="bill">Bill or subscription</option>
+                    <option value="card">Credit card statement</option>
+                  </select>
+                </Field>
+              )}
               {amountField(s?.amount)}
               <Field
                 label={
-                  scheduleKind === "card" ? "Credit card" : "Expense category"
+                  scheduleKind === "income"
+                    ? "Income category"
+                    : scheduleKind === "card"
+                      ? "Credit card"
+                      : "Expense category"
                 }
               >
                 <select
@@ -649,13 +677,36 @@ export default function FinanceForm({
                     active.filter((a) =>
                       scheduleKind === "card"
                         ? a.kind === "credit_card"
-                        : a.type === "expense",
+                        : a.type ===
+                          (scheduleKind === "income" ? "income" : "expense"),
                     ),
                   )}
                 </select>
               </Field>
+              {scheduleKind === "income" && (
+                <Field label="Expected receiving account">
+                  <select
+                    name="destinationAccountId"
+                    required
+                    defaultValue={
+                      s?.destinationAccountId ?? wallets[0]?.id ?? ""
+                    }
+                  >
+                    <option value="" disabled>
+                      Select an account
+                    </option>
+                    {accountOptions(wallets)}
+                  </select>
+                </Field>
+              )}
               <div className="form-grid">
-                <Field label="First due date">
+                <Field
+                  label={
+                    scheduleKind === "income"
+                      ? "First expected date"
+                      : "First due date"
+                  }
+                >
                   <input
                     name="startDate"
                     type="date"
@@ -699,12 +750,13 @@ export default function FinanceForm({
             </label>
           )}
           <p className="form-hint">
-            A due date is a reminder. Your balance changes only when you record
-            a payment.
+            {scheduleKind === "income"
+              ? "Expected income appears in projections. Your actual balance changes only when you record a receipt."
+              : "A due date is a reminder. Your balance changes only when you record a payment."}
           </p>
         </>
       )}
-      {spec.type === "pay" && (
+      {(spec.type === "pay" || spec.type === "receive") && (
         <>
           <div className="form-summary">
             <span>{spec.occurrence!.schedule.name}</span>
@@ -714,8 +766,9 @@ export default function FinanceForm({
           {cashField}
           {dateField}
           <p className="form-hint">
-            Record only what you’ve paid. You can pay the remaining amount
-            later.
+            {spec.type === "receive"
+              ? "Record only money you’ve actually received. Partial receipts reduce the expected amount still to come."
+              : "Record only what you’ve paid. You can pay the remaining amount later."}
           </p>
         </>
       )}
@@ -738,9 +791,11 @@ export default function FinanceForm({
             ? "Saving…"
             : spec.type === "transfer"
               ? "Confirm transfer"
-              : spec.type === "pay" || spec.type === "repay"
-                ? "Record payment"
-                : "Save changes"}
+              : spec.type === "receive"
+                ? "Record receipt"
+                : spec.type === "pay" || spec.type === "repay"
+                  ? "Record payment"
+                  : "Save changes"}
         </button>
       </footer>
     </form>

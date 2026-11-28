@@ -147,6 +147,7 @@ export function occurrences(
   state: FinanceState,
   through?: string,
   asOf = today(),
+  flow: "payments" | "income" = "payments",
 ): Occurrence[] {
   const now = asOf;
   const horizon =
@@ -154,18 +155,19 @@ export function occurrences(
     new Date(Date.parse(`${now}T00:00:00Z`) + 60 * 86400000)
       .toISOString()
       .slice(0, 10);
+  const allocations = new Map<string, number>();
+  for (const e of state.entries) {
+    if (e.scheduleId && e.occurrenceDate && e.date <= asOf) {
+      const key = `${e.scheduleId}:${e.occurrenceDate}`;
+      allocations.set(key, (allocations.get(key) ?? 0) + e.amount);
+    }
+  }
   return state.schedules
+    .filter((s) => (s.kind === "income") === (flow === "income"))
     .flatMap((schedule) =>
       occurrenceDates(schedule, horizon)
         .map((date) => {
-          const paid = state.entries
-            .filter(
-              (e) =>
-                e.scheduleId === schedule.id &&
-                e.occurrenceDate === date &&
-                e.date <= asOf,
-            )
-            .reduce((s, e) => s + e.amount, 0);
+          const paid = allocations.get(`${schedule.id}:${date}`) ?? 0;
           const remaining = Math.max(0, schedule.amount - paid);
           return {
             schedule,
@@ -185,6 +187,14 @@ export function occurrences(
         .filter((o) => !o.schedule.archived || o.paid > 0),
     )
     .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export function incomeOccurrences(
+  state: FinanceState,
+  through?: string,
+  asOf = today(),
+) {
+  return occurrences(state, through, asOf, "income");
 }
 
 const idSchema = z.uuid();
@@ -245,12 +255,13 @@ export const debtSchema = z.object({
 export const scheduleSchema = z.object({
   id: idSchema,
   name: textSchema.min(1),
-  kind: z.enum(["bill", "card"]),
+  kind: z.enum(["bill", "card", "income"]),
   amount: amountSchema,
   startDate: dateSchema,
   endDate: z.union([z.literal(""), dateSchema]),
   frequency: z.enum(["once", "weekly", "monthly", "yearly"]),
   targetAccountId: idSchema,
+  destinationAccountId: idSchema.optional(),
   archived: z.boolean(),
 });
 export const commandSchema = z.discriminatedUnion("type", [
@@ -285,7 +296,7 @@ export const commandSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("schedule.save"), schedule: scheduleSchema }),
   z.object({
-    type: z.literal("schedule.pay"),
+    type: z.enum(["schedule.pay", "schedule.receive"]),
     scheduleId: idSchema,
     occurrenceDate: dateSchema,
     amount: amountSchema,
@@ -349,7 +360,9 @@ export function applyCommand(
       throw new Error("This account code is already in use.");
     const used =
       state.entries.some((e) => e.lines.some((l) => l.accountId === a.id)) ||
-      state.schedules.some((s) => s.targetAccountId === a.id);
+      state.schedules.some(
+        (s) => s.targetAccountId === a.id || s.destinationAccountId === a.id,
+      );
     if (
       used &&
       previous &&
@@ -363,7 +376,11 @@ export function applyCommand(
       throw new Error("Account category does not match its type.");
     if (
       a.archived &&
-      state.schedules.some((s) => !s.archived && s.targetAccountId === a.id)
+      state.schedules.some(
+        (s) =>
+          !s.archived &&
+          (s.targetAccountId === a.id || s.destinationAccountId === a.id),
+      )
     )
       throw new Error("Archive this account’s payment schedules first.");
     if (
@@ -576,9 +593,16 @@ export function applyCommand(
     if (
       s.kind === "bill"
         ? target.type !== "expense"
-        : target.kind !== "credit_card"
+        : s.kind === "income"
+          ? target.type !== "income"
+          : target.kind !== "credit_card"
     )
-      throw new Error("Choose a matching expense or credit card account.");
+      throw new Error("Choose an account matching the schedule type.");
+    if (s.kind === "income") {
+      if (!s.destinationAccountId)
+        throw new Error("Choose where you expect to receive this income.");
+      cash(s.destinationAccountId);
+    }
     if (s.endDate && s.endDate < s.startDate)
       throw new Error("End date must follow the first due date.");
     const used = state.entries.some((e) => e.scheduleId === s.id);
@@ -594,16 +618,25 @@ export function applyCommand(
           "endDate",
           "frequency",
           "targetAccountId",
+          "destinationAccountId",
         ] as const
       ).some((key) => previous[key] !== s[key])
     )
       throw new Error(
-        "Paid schedules can only be renamed or archived. Create a new schedule for changed terms.",
+        "Schedules with recorded payments or receipts can only be renamed or archived. Create a new schedule for changed terms.",
       );
     state.schedules = [...state.schedules.filter((x) => x.id !== s.id), s];
-  } else if (command.type === "schedule.pay") {
+  } else if (
+    command.type === "schedule.pay" ||
+    command.type === "schedule.receive"
+  ) {
+    const receiving = command.type === "schedule.receive";
     if (command.date > today())
-      throw new Error("Record payments on or before today.");
+      throw new Error(
+        receiving
+          ? "Record received income on or before today."
+          : "Record payments on or before today.",
+      );
     const schedule = state.schedules.find(
       (s) => s.id === command.scheduleId && !s.archived,
     );
@@ -614,6 +647,10 @@ export function applyCommand(
       )
     )
       throw new Error("This payment occurrence does not exist.");
+    if ((schedule.kind === "income") !== receiving)
+      throw new Error(
+        "Use Record receipt for expected income and Record payment for bills.",
+      );
     const paid = state.entries
       .filter(
         (e) =>
@@ -622,12 +659,20 @@ export function applyCommand(
       )
       .reduce((sum, e) => sum + e.amount, 0);
     if (command.amount > schedule.amount - paid)
-      throw new Error("Payment exceeds the amount remaining.");
+      throw new Error(
+        receiving
+          ? "Receipt exceeds the expected income remaining."
+          : "Payment exceeds the amount remaining.",
+      );
     const source = cash(command.accountId),
       target = account(schedule.targetAccountId);
     append(
       {
-        kind: schedule.kind === "bill" ? "bill_payment" : "card_payment",
+        kind: receiving
+          ? "income"
+          : schedule.kind === "bill"
+            ? "bill_payment"
+            : "card_payment",
         date: command.date,
         amount: command.amount,
         description: schedule.name,
@@ -637,8 +682,8 @@ export function applyCommand(
         scheduleId: schedule.id,
         occurrenceDate: command.occurrenceDate,
       },
-      target.id,
-      source.id,
+      receiving ? source.id : target.id,
+      receiving ? target.id : source.id,
     );
   }
   for (const e of state.entries) {

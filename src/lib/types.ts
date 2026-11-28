@@ -45,12 +45,13 @@ export type Debt = {
 export type Schedule = {
   id: string;
   name: string;
-  kind: "bill" | "card";
+  kind: "bill" | "card" | "income";
   amount: number;
   startDate: string;
   endDate: string;
   frequency: "once" | "weekly" | "monthly" | "yearly";
   targetAccountId: string;
+  destinationAccountId?: string;
   archived: boolean;
 };
 export type FinanceState = {
@@ -94,7 +95,7 @@ export type Command =
     }
   | { type: "schedule.save"; schedule: Schedule }
   | {
-      type: "schedule.pay";
+      type: "schedule.pay" | "schedule.receive";
       scheduleId: string;
       occurrenceDate: string;
       amount: number;

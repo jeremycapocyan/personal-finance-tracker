@@ -76,9 +76,21 @@ export function validateState(input: unknown): FinanceState {
       target &&
         (s.kind === "bill"
           ? target.type === "expense"
-          : target.kind === "credit_card"),
+          : s.kind === "income"
+            ? target.type === "income"
+            : target.kind === "credit_card"),
       "A payment schedule references an invalid account.",
     );
+    if (s.kind === "income") {
+      const destination = s.destinationAccountId
+        ? accounts.get(s.destinationAccountId)
+        : undefined;
+      ensure(
+        destination &&
+          (destination.kind === "cash" || destination.kind === "bank"),
+        "An income schedule needs a valid receiving account.",
+      );
+    }
     ensure(
       !s.endDate || s.endDate >= s.startDate,
       "A payment schedule has an invalid end date.",
@@ -114,6 +126,21 @@ export function validateState(input: unknown): FinanceState {
       );
       debitId = a.id;
       creditId = b.id;
+      if (e.scheduleId) {
+        const schedule = schedules.get(e.scheduleId);
+        ensure(
+          schedule?.kind === "income" &&
+            schedule.targetAccountId === b.id &&
+            e.occurrenceDate,
+          "An income receipt references an invalid schedule.",
+        );
+        ensure(
+          occurrenceDates(schedule, e.occurrenceDate).includes(
+            e.occurrenceDate,
+          ),
+          "An income receipt references a nonexistent expected date.",
+        );
+      }
     } else if (e.kind === "expense")
       ensure(
         (cash || a.kind === "credit_card") && b.type === "expense",
@@ -171,6 +198,7 @@ export function validateState(input: unknown): FinanceState {
       const schedule = e.scheduleId ? schedules.get(e.scheduleId) : undefined;
       ensure(
         schedule &&
+          schedule.kind !== "income" &&
           cash &&
           schedule.targetAccountId === b.id &&
           e.occurrenceDate,
@@ -184,22 +212,26 @@ export function validateState(input: unknown): FinanceState {
         occurrenceDates(schedule, e.occurrenceDate).includes(e.occurrenceDate),
         "A payment references a nonexistent due date.",
       );
-      const key = `${schedule.id}:${e.occurrenceDate}`,
-        total = (paymentTotals.get(key) ?? 0) + e.amount;
-      ensure(
-        total <= schedule.amount,
-        "A scheduled payment exceeds its total amount.",
-      );
-      paymentTotals.set(key, total);
     }
     ensure(
       !e.debtId || ["lend", "borrow", "repayment"].includes(e.kind),
       "An unrelated transaction references an owing.",
     );
     ensure(
-      !e.scheduleId || ["bill_payment", "card_payment"].includes(e.kind),
+      !e.scheduleId ||
+        ["bill_payment", "card_payment", "income"].includes(e.kind),
       "An unrelated transaction references a schedule.",
     );
+    if (e.scheduleId) {
+      const schedule = schedules.get(e.scheduleId)!;
+      const key = `${schedule.id}:${e.occurrenceDate}`,
+        total = (paymentTotals.get(key) ?? 0) + e.amount;
+      ensure(
+        total <= schedule.amount,
+        "A scheduled payment or receipt exceeds its total amount.",
+      );
+      paymentTotals.set(key, total);
+    }
     ensure(
       Boolean(e.scheduleId) === Boolean(e.occurrenceDate),
       "A payment is missing its due date.",

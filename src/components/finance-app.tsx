@@ -61,6 +61,7 @@ import {
   spendingData,
 } from "@/lib/reports";
 import MonthlyCoverage from "./monthly-coverage";
+import Projections from "./projections";
 import type {
   Account,
   AccountType,
@@ -85,6 +86,7 @@ type Page =
   | "Transactions"
   | "Accounts"
   | "Bills & payments"
+  | "Projections"
   | "Owings"
   | "Chart of accounts";
 const nav: { label: Page; icon: LucideIcon; section?: boolean }[] = [
@@ -92,6 +94,7 @@ const nav: { label: Page; icon: LucideIcon; section?: boolean }[] = [
   { label: "Transactions", icon: ArrowLeftRight },
   { label: "Accounts", icon: Wallet },
   { label: "Bills & payments", icon: CalendarDays, section: true },
+  { label: "Projections", icon: TrendingUp },
   { label: "Owings", icon: Users },
   { label: "Chart of accounts", icon: ListTree },
 ];
@@ -802,6 +805,8 @@ export default function FinanceApp({
                     Accounts: "Know where your money lives.",
                     "Bills & payments":
                       "A little planning. A lot less last-minute.",
+                    Projections:
+                      "Look ahead at your income, bills, and the money left between them.",
                     Owings: "Keep track of what’s owed, in both directions.",
                     "Chart of accounts":
                       "A solid foundation for your financial picture.",
@@ -830,11 +835,15 @@ export default function FinanceApp({
                         ? "account"
                         : page === "Bills & payments"
                           ? "schedule"
-                          : page === "Owings"
-                            ? "debt"
-                            : "transaction",
+                          : page === "Projections"
+                            ? "incomeSchedule"
+                            : page === "Owings"
+                              ? "debt"
+                              : "transaction",
                     defaultDate:
-                      month === today().slice(0, 7) ? today() : `${month}-01`,
+                      page === "Projections" || month === today().slice(0, 7)
+                        ? today()
+                        : `${month}-01`,
                   })
                 }
               >
@@ -843,9 +852,11 @@ export default function FinanceApp({
                   ? "Add account"
                   : page === "Bills & payments"
                     ? "Schedule payment"
-                    : page === "Owings"
-                      ? "Add owing"
-                      : "Add transaction"}
+                    : page === "Projections"
+                      ? "Plan income"
+                      : page === "Owings"
+                        ? "Add owing"
+                        : "Add transaction"}
               </button>
             </div>
           </div>
@@ -1500,7 +1511,11 @@ export default function FinanceApp({
                 <span>
                   Active schedules
                   <strong>
-                    {state.schedules.filter((s) => !s.archived).length}
+                    {
+                      state.schedules.filter(
+                        (s) => !s.archived && s.kind !== "income",
+                      ).length
+                    }
                   </strong>
                 </span>
               </div>
@@ -1646,38 +1661,40 @@ export default function FinanceApp({
                     </p>
                   </div>
                 </div>
-                {state.schedules.length ? (
-                  state.schedules.map((s) => (
-                    <div className="schedule-row" key={s.id}>
-                      <span className="payment-icon">
-                        {s.kind === "card" ? (
-                          <CreditCard size={18} />
-                        ) : (
-                          <CalendarDays size={18} />
-                        )}
-                      </span>
-                      <div>
-                        <strong>{s.name}</strong>
-                        <small>
-                          {s.frequency} · from {dateLabel(s.startDate, true)}
-                          {s.endDate
-                            ? ` until ${dateLabel(s.endDate, true)}`
-                            : ""}
-                        </small>
+                {state.schedules.some((s) => s.kind !== "income") ? (
+                  state.schedules
+                    .filter((s) => s.kind !== "income")
+                    .map((s) => (
+                      <div className="schedule-row" key={s.id}>
+                        <span className="payment-icon">
+                          {s.kind === "card" ? (
+                            <CreditCard size={18} />
+                          ) : (
+                            <CalendarDays size={18} />
+                          )}
+                        </span>
+                        <div>
+                          <strong>{s.name}</strong>
+                          <small>
+                            {s.frequency} · from {dateLabel(s.startDate, true)}
+                            {s.endDate
+                              ? ` until ${dateLabel(s.endDate, true)}`
+                              : ""}
+                          </small>
+                        </div>
+                        <Badge>{s.archived ? "Archived" : "Active"}</Badge>
+                        <strong className="amount">{money(s.amount)}</strong>
+                        <button
+                          className="icon-button"
+                          aria-label={`Edit ${s.name}`}
+                          onClick={() =>
+                            setForm({ type: "schedule", schedule: s })
+                          }
+                        >
+                          <Pencil size={16} />
+                        </button>
                       </div>
-                      <Badge>{s.archived ? "Archived" : "Active"}</Badge>
-                      <strong className="amount">{money(s.amount)}</strong>
-                      <button
-                        className="icon-button"
-                        aria-label={`Edit ${s.name}`}
-                        onClick={() =>
-                          setForm({ type: "schedule", schedule: s })
-                        }
-                      >
-                        <Pencil size={16} />
-                      </button>
-                    </div>
-                  ))
+                    ))
                 ) : (
                   <Empty
                     title="One less thing to remember."
@@ -1686,6 +1703,10 @@ export default function FinanceApp({
                 )}
               </section>
             </>
+          )}
+
+          {page === "Projections" && (
+            <Projections state={state} openForm={setForm} />
           )}
 
           {page === "Owings" && (
@@ -2069,6 +2090,14 @@ export default function FinanceApp({
               Schedule bills and manually enter card statements. Due items are
               reminders; record a payment once you’ve actually paid. Card
               repayments reduce debt without counting the same expense twice.
+            </p>
+            <h3>Plan further ahead</h3>
+            <p>
+              Open Projections to plan one-time or recurring income and bills up
+              to five years ahead. Review the running balance and funding gaps
+              before payday. Expected income changes actual balances only after
+              you record a receipt. The Overview payment check uses current
+              money only.
             </p>
             <h3>Keep things square</h3>
             <p>
