@@ -193,7 +193,7 @@ const amountSchema = z
   .positive("Amount must be greater than zero.")
   .max(999_999_999_999);
 const textSchema = z.string().trim().max(200);
-const accountSchema = z.object({
+export const accountSchema = z.object({
   id: idSchema,
   code: z.string().trim().min(1).max(20),
   name: textSchema.min(1),
@@ -208,7 +208,7 @@ const accountSchema = z.object({
   ]),
   archived: z.boolean(),
 });
-const entrySchema = z.object({
+export const entrySchema = z.object({
   id: idSchema.optional(),
   kind: z.enum([
     "income",
@@ -231,14 +231,14 @@ const entrySchema = z.object({
   scheduleId: idSchema.optional(),
   occurrenceDate: dateSchema.optional(),
 });
-const debtSchema = z.object({
+export const debtSchema = z.object({
   id: idSchema,
   person: textSchema.min(1),
   direction: z.enum(["receivable", "payable"]),
   dueDate: z.union([z.literal(""), dateSchema]),
   notes: z.string().max(1000),
 });
-const scheduleSchema = z.object({
+export const scheduleSchema = z.object({
   id: idSchema,
   name: textSchema.min(1),
   kind: z.enum(["bill", "card"]),

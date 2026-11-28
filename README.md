@@ -1,65 +1,58 @@
 # Slate — personal finance tracker
 
-A Next.js personal finance workspace with a graphite-gray interface, PHP amounts, and Asia/Manila dates. Each Supabase login has its own private tracker.
+A Next.js finance tracker with a graphite-gray interface, PHP amounts, and Asia/Manila dates. **No login, Supabase project, or API keys are needed.** Your tracker is saved in this browser using IndexedDB.
 
 ## Run locally
 
-Requires Node.js 22 or newer and pnpm 11 (or npm).
+Requires Node.js 22 or newer and pnpm 11.
 
 ```powershell
 pnpm install
 pnpm dev
 ```
 
-Open http://localhost:3000. Without Supabase environment variables, the app opens `/demo`. This is a **separate sample workspace**, saved in the current browser tab’s session storage. Real accounts start with an empty ledger and a starter chart of accounts. Use Help & how it works → Reset demo workspace to restore the sample data.
+Open http://localhost:3000. A new browser starts with an empty ledger and a starter chart of accounts. Your records remain when you refresh, close the tab, or reopen the same website in the same browser profile.
 
-If using npm instead of pnpm, run `npm install` and `npm run dev`. The checked-in lockfile is for pnpm; use pnpm for reproducible installs.
+The `/demo` page remains a separate sample workspace stored in session storage. Its sample records never enter your personal tracker. Old login and password-reset URLs redirect to the tracker.
 
-## Connect Supabase
+## Backups and moving devices
 
-1. Create a Supabase project.
-2. Run `supabase/migrations/001_finance.sql` once in its SQL Editor. Alternatively, link the project using the Supabase CLI and run `supabase db push`. Future migrations must be appended; do not reapply or edit a migration already applied to production.
-3. Copy `.env.example` to `.env.local`. Fill in the project URL and **publishable** API key from Supabase Project Settings → API. A legacy anon key can also be used in the publishable-key variable. The app never needs a service-role key.
-4. In Authentication → Providers, enable Email and email confirmation. Set a minimum password length of at least 8 characters.
-5. In Authentication → URL Configuration, set the Site URL to your application origin. Allow these redirect URLs, replacing the origin with your deployment’s origin:
-   - `http://localhost:3000/auth/confirm`
-   - `http://localhost:3000/auth/confirm?next=/reset-password`
-   - `https://your-domain/auth/confirm`
-   - `https://your-domain/auth/confirm?next=/reset-password`
-6. The standard Supabase email templates using `{{ .ConfirmationURL }}` work with the PKCE confirmation route. If customizing templates to use token hashes, point them to `/auth/confirm?token_hash={{ .TokenHash }}&type=signup` for signup and `type=recovery` for recovery.
-7. Configure production SMTP in Supabase for reliable confirmation and recovery email delivery. No bill reminder emails are sent by this app.
-8. Restart the development server and open `/login` to create an account. Confirm your email before signing in.
+1. Open **Backups & restore** in the sidebar, or use the backup icon at the top.
+2. Choose **Download backup** to save all accounts, transactions, schedules, and owings in a portable JSON file.
+3. To restore or move devices, open the tracker in the destination browser, choose the JSON backup, and review the record counts.
+4. Download a backup of the destination tracker if you want to keep its records. Choose **Replace my tracker with this backup** to confirm replacement.
 
-Environment variables:
+Imports are validated before any records change: supported format, account references, duplicate IDs, balanced journal lines, correct posting direction, owing balances, recurrence dates, and payment amounts. A failed import leaves existing records intact. Restores replace the workspace atomically.
 
-| Variable                               | Purpose                                                                                                     |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`             | Supabase project URL                                                                                        |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Public/publishable Supabase key; safe in the browser because database authorization is enforced server-side |
+Browser storage is tied to the exact website origin and browser profile. Localhost, a Vercel preview URL, and the production domain each have separate trackers. Use the same production address when returning to your records. Records do not automatically sync between devices. Clearing site data or deleting a browser profile removes its tracker. Private browsing may discard records when the session ends.
+
+There is no account password: anyone using the same browser profile can open its tracker. Backups are unencrypted JSON files containing financial records; keep them somewhere private. Neither the ledger nor imported files are uploaded to an application server. Download backups regularly rather than relying on browser storage alone.
 
 ## Deploy to Vercel
 
-1. Push this source to a Git repository and import it into Vercel as a Next.js project, or use the Vercel CLI from this folder.
-2. Set Node.js 22 or 24 and add the two environment variables above to the appropriate deployment environments. Authentication redirects use the current browser origin.
-3. Deploy with the default Next.js build (`pnpm build`). The project requires the Next.js server runtime; it is not a static export.
-4. Add the deployed origin and `/auth/confirm` redirects in Supabase Auth settings before creating accounts on that deployment.
-5. Verify signup, confirmation, login, password recovery, and a small test transaction on the deployed app. Confirm a second account cannot see the first account’s records.
+1. Import the GitHub repository into Vercel, or use its existing connected project.
+2. Use Node.js 22 or 24 and the default Next.js build, `pnpm build`.
+3. No environment variables or database integration are required.
+4. Push to `main` to deploy updates, then open the production domain.
+5. Verify that a test transaction survives a refresh and that a full backup can be downloaded and restored.
 
-Supabase and Vercel resources are not automatically created by this repository. Keep `.env.local`, passwords, and private service keys out of source control.
+Deployments update the application code without replacing the browser's IndexedDB records. Retain the database/store identifiers when changing the app; future data format changes require explicit migration rather than silently starting a new tracker.
 
-## What’s included
+## Features
 
-- Dashboard with current balances, net worth, monthly cash-flow charts, spending breakdown, recent activity, and due payments.
-- Income, expenses, credit card purchases, opening balances, transaction editing/deletion, search, account/type/month filters, pagination, and CSV export.
-- Multiple cash, bank, and credit card accounts; transfers between cash/bank accounts.
-- One-time, weekly, monthly, and yearly bill/payment schedules, manual credit card statements, overdue indicators, and partial payment recording.
+- Dashboard: current cash/bank balances, net worth, monthly income/expenses, cash flow, spending breakdown, recent activity, due payments, and chart-of-accounts summary.
+- Income, expenses, credit card purchases, opening balances, editing/deletion, search, monthly/account/type filters, pagination, and CSV export.
+- Multiple cash, bank, and card accounts; transfers between cash and bank accounts.
+- One-time, weekly, monthly, and yearly scheduled bills, manual card statements, overdue indicators, and partial payments.
 - Money borrowed and lent, existing owings, and partial repayments.
-- Editable five-type chart of accounts, protected account types after use, and account/schedule archiving.
-- Email/password signup, email confirmation, sign-in/out, password reset, and private per-user storage.
+- Editable Assets, Liabilities, Equity, Income, and Expenses accounts, with account type protection and archiving.
+- Persistent browser storage, cross-tab refresh, conflict detection, and full JSON backup export/import.
 
-## Accounting behavior
+CSV exports contain the filtered transaction list. Use the full JSON backup to restore the complete tracker.
 
-Amounts are integer centavos and entries have two balanced journal lines. Balances are derived from the ledger rather than independently mutable totals.
+## Accounting
+
+Amounts are integer centavos. Transactions create two balanced journal lines; balances are calculated from those lines.
 
 | Action              | Debit                 | Credit           |
 | ------------------- | --------------------- | ---------------- |
@@ -75,24 +68,21 @@ Amounts are integer centavos and entries have two balanced journal lines. Balanc
 | Existing receivable | Receivable            | Opening equity   |
 | Existing payable    | Opening equity        | Payable          |
 
-Scheduled bills do not accrue liabilities before payment. Recording a bill payment posts the expense; card repayments settle existing card debt and do not duplicate purchases. Enter the purchases or an opening card balance separately from the statement reminder. Recording a payment is bookkeeping only; the application does not move real money.
+- Scheduled items are reminders until payment is recorded. A bill payment creates an expense; a card payment settles debt without duplicating purchases.
+- Enter card purchases or an opening card balance separately from a statement reminder. The tracker records payments; it does not move real money.
+- Dashboard balances include transactions dated on or before today. The reporting month affects charts and transaction lists, not current balance cards.
+- Referenced account types cannot change; archived balances remain in totals. New transactions cannot use archived accounts.
+- Paid schedules can be renamed or archived. Create a new schedule to change their financial terms.
+- Correct linked payments by deleting and re-recording them. Delete repayments before an original owing.
+- Repayments cannot exceed outstanding debts or predate their owing. Payment and repayment dates cannot be in the future.
+- Recurrence preserves the original day and clamps month ends/leap days. Occurrences through the next 60 days are derived when opening the app.
+- Negative cash balances and credit card credit balances are allowed for reconciliation. Individual owings and payment occurrences cannot be overpaid.
 
-- Dashboard balances include entries dated on or before today. Reporting-month filters apply to transaction lists and income/expense charts, not current balance cards.
-- Archived account balances remain included in totals. New entries cannot use archived accounts.
-- Scheduled amounts and timing lock after any linked payment; paid schedules can still be renamed or archived. Create a new schedule for changed terms.
-- To correct a linked debt or schedule payment, delete the payment in Transactions and record it again. The remaining balance recalculates automatically.
-- Delete repayments before deleting an original owing. Existing owings use equity, so cash does not move.
-- Payment and repayment dates cannot be in the future. Ordinary future-dated entries remain excluded from current balances and reports until their date.
-- Recurrence preserves the original day, clamping month ends and leap days. Occurrences through the next 60 days are derived on page load and after changes; no scheduled background job is required.
-- Negative cash balances are allowed to reflect records that need reconciliation. Overpayments of individual schedules and owings are rejected. Card credit balances are allowed.
+## Storage and concurrency
 
-## Data and security
+Each save runs in an IndexedDB read/write transaction. The current revision is checked before posting, so a second tab cannot silently overwrite an intervening save. The UI reports success only after the transaction commits. Failed writes keep the previous ledger. BroadcastChannel and visibility refresh keep other tabs up to date.
 
-All data tables have row-level security and owner-scoped composite foreign keys. Anonymous access is denied. Authenticated clients have read-only table access; writes go through an atomic database function that checks the authenticated owner, a locked workspace version, balanced entries, linked references, and overpayment limits. The SECURITY DEFINER function uses an empty search path and derives ownership from `auth.uid()`, never from caller-provided ownership fields.
-
-Server actions validate commands and construct postings. Optimistic concurrency prevents one tab from overwriting another. Mutation IDs protect database retries. On save conflicts or uncertain failures, the app reloads the current workspace and asks the user to retry after reviewing it.
-
-This version loads a personal workspace and atomically replaces its normalized records per mutation. It is designed for personal use, with a maximum of 1,000 accounts and 50,000 entries. For much larger workspaces, migrate to incremental command RPCs and server-side pagination. It does not include bank synchronization, multi-currency conversion, automatic interest/statement calculation, email bill reminders, or formal audit-history retention. Apply production database backups through your Supabase plan.
+Imported and stored records are validated before use. Malformed existing data is not replaced with a blank tracker. Browser storage errors appear explicitly. The app supports up to 1,000 accounts and 50,000 entries in a backup; import files are limited to 50 MB.
 
 ## Checks
 
@@ -102,4 +92,4 @@ pnpm typecheck
 pnpm build
 ```
 
-The test suite covers ledger arithmetic, card payments without double counting, owings, recurrence edge cases, corrections, archives, and date validation. PostgreSQL integration tests use PGlite to apply the actual migration and check row isolation, rejected anonymous/direct writes, idempotency, optimistic concurrency, cross-user references, and full rollback of invalid journals. Hosted authentication/email delivery still requires verification against a configured Supabase project.
+The tests cover ledger arithmetic, card payments without double counting, owings, recurrence edge cases, corrections, archives, and date validation. IndexedDB integration tests use fake-indexeddb to check reopening, concurrent initialization, competing saves, rejected stale writes, atomic restores, invalid imports, and malformed stored data. Backup tests check all record types and accounting integrity.

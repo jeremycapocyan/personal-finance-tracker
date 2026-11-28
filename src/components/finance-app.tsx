@@ -30,7 +30,7 @@ import {
   Layers,
   LayoutDashboard,
   ListTree,
-  LogOut,
+  HardDriveDownload,
   Menu,
   Pencil,
   Plus,
@@ -52,7 +52,6 @@ import {
   money,
   occurrences,
   today,
-  uid,
 } from "@/lib/finance";
 import { chartData, overview, periodTotals, spendingData } from "@/lib/reports";
 import type {
@@ -63,8 +62,13 @@ import type {
   FinanceState,
   Occurrence,
 } from "@/lib/types";
-import { executeCommand, readWorkspace } from "@/app/actions";
-import { createClient } from "@/lib/supabase/client";
+import {
+  CHANGE_CHANNEL,
+  LocalWorkspaceStore,
+  WorkspaceConflict,
+  type StoredWorkspace,
+} from "@/lib/local-store";
+import BackupDialog from "./backup-dialog";
 import { demoState } from "@/lib/demo";
 import FinanceForm, { formTitle, type FormSpec } from "./finance-form";
 import { Badge, Empty, Modal } from "./ui";
@@ -107,17 +111,16 @@ const kindLabels: Record<Entry["kind"], string> = {
 
 export default function FinanceApp({
   initialState,
-  initialVersion,
-  email,
   mode,
 }: {
   initialState: FinanceState;
-  initialVersion: number;
-  email: string;
-  mode: "demo" | "live";
+  mode: "demo" | "local";
 }) {
-  const [state, setState] = useState(initialState),
-    [version, setVersion] = useState(initialVersion);
+  const [state, setState] = useState(initialState);
+  const [storageReady, setStorageReady] = useState(mode === "demo"),
+    [storageError, setStorageError] = useState(""),
+    [backupsOpen, setBackupsOpen] = useState(false),
+    [loadAttempt, setLoadAttempt] = useState(0);
   const [page, setPage] = useState<Page>("Overview"),
     [month, setMonth] = useState(today().slice(0, 7));
   const [isMobile, setIsMobile] = useState(false);
@@ -136,7 +139,68 @@ export default function FinanceApp({
     [transactionPage, setTransactionPage] = useState(1);
   const saving = useRef(false),
     demoReady = useRef(false),
-    sidebarRef = useRef<HTMLElement>(null);
+    sidebarRef = useRef<HTMLElement>(null),
+    storeRef = useRef<LocalWorkspaceStore | null>(null),
+    channelRef = useRef<BroadcastChannel | null>(null),
+    revisionRef = useRef(0);
+  const acceptStored = useCallback((record: StoredWorkspace) => {
+    if (record.revision >= revisionRef.current) {
+      revisionRef.current = record.revision;
+      setState(record.state);
+    }
+  }, []);
+  useEffect(() => {
+    if (mode !== "local") return;
+    let active = true;
+    setStorageError("");
+    setStorageReady(false);
+    if (!window.indexedDB) {
+      setStorageError(
+        "Browser storage is unavailable. Allow site storage in your browser to use your tracker.",
+      );
+      return;
+    }
+    const store = new LocalWorkspaceStore(window.indexedDB);
+    storeRef.current = store;
+    const refresh = async () => {
+      try {
+        const record = await store.load(initialState);
+        if (active) {
+          acceptStored(record);
+          setStorageReady(true);
+        }
+      } catch (e) {
+        if (active)
+          setStorageError(
+            e instanceof Error
+              ? e.message
+              : "Your saved tracker could not be opened. Nothing was overwritten.",
+          );
+      }
+    };
+    void refresh();
+    let channel: BroadcastChannel | null = null;
+    try {
+      channel = new BroadcastChannel(CHANGE_CHANNEL);
+      channel.onmessage = () => {
+        void refresh();
+      };
+      channelRef.current = channel;
+    } catch {
+      /* Visibility refresh still works without BroadcastChannel. */
+    }
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      active = false;
+      channel?.close();
+      channelRef.current = null;
+      document.removeEventListener("visibilitychange", onVisible);
+      void store.close();
+    };
+  }, [mode, initialState, acceptStored, loadAttempt]);
   useEffect(() => {
     const media = window.matchMedia("(max-width: 760px)");
     const update = () => {
@@ -219,7 +283,8 @@ export default function FinanceApp({
   }, [query, month, kindFilter, accountFilter]);
   const closeForm = useCallback(() => setForm(null), []),
     closeHelp = useCallback(() => setHelp(false), []),
-    closeDelete = useCallback(() => setDeleteEntry(null), []);
+    closeDelete = useCallback(() => setDeleteEntry(null), []),
+    closeBackups = useCallback(() => setBackupsOpen(false), []);
   const totals = overview(state),
     period = periodTotals(state, month),
     spending = spendingData(state, month);
@@ -262,7 +327,42 @@ export default function FinanceApp({
       Math.min(p, Math.max(1, Math.ceil(displayedEntries.length / 10))),
     );
   }, [displayedEntries.length]);
-  const displayName = mode === "demo" ? "Alex Morgan" : email.split("@")[0];
+  const displayName = mode === "demo" ? "Alex Morgan" : "Your workspace";
+  function openBackups() {
+    setMobileNav(false);
+    setBackupsOpen(true);
+  }
+  async function refreshAfterConflict(error: unknown) {
+    if (error instanceof WorkspaceConflict && storeRef.current)
+      acceptStored(await storeRef.current.load(initialState));
+    throw error;
+  }
+  async function restoreBackup(replacement: FinanceState) {
+    if (!storeRef.current || saving.current)
+      throw new Error("Your tracker is not ready. Try again shortly.");
+    saving.current = true;
+    setBusy(true);
+    try {
+      const record = await storeRef.current.restore(
+        revisionRef.current,
+        replacement,
+      );
+      acceptStored(record);
+      channelRef.current?.postMessage(record.revision);
+      setBackupsOpen(false);
+      setPage("Overview");
+      setQuery("");
+      setAccountFilter("all");
+      setKindFilter("all");
+      setMonth(today().slice(0, 7));
+      setToast("Backup restored and saved in this browser.");
+    } catch (error) {
+      await refreshAfterConflict(error);
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
+  }
   async function submit(command: Command) {
     if (saving.current) return;
     saving.current = true;
@@ -270,19 +370,18 @@ export default function FinanceApp({
     try {
       if (mode === "demo") setState(applyCommand(state, command));
       else {
-        const result = await executeCommand(command, version, uid());
-        if (!result.ok) {
-          if (result.refresh) {
-            const latest = await readWorkspace();
-            if (latest.state) {
-              setState(latest.state);
-              setVersion(latest.version);
-            }
-          }
-          throw new Error(result.error);
+        if (!storeRef.current || !storageReady)
+          throw new Error("Your tracker is not ready. Try again shortly.");
+        try {
+          const record = await storeRef.current.commit(
+            revisionRef.current,
+            command,
+          );
+          acceptStored(record);
+          channelRef.current?.postMessage(record.revision);
+        } catch (error) {
+          await refreshAfterConflict(error);
         }
-        setState(result.state);
-        setVersion(result.version);
       }
       setForm(null);
       setDeleteEntry(null);
@@ -478,6 +577,29 @@ export default function FinanceApp({
       </div>
     );
 
+  if (!storageReady || storageError)
+    return (
+      <main className="setup-page">
+        {storageError ? (
+          <div className="setup-card">
+            <span className="eyebrow">BROWSER STORAGE</span>
+            <h1>Your tracker couldn’t be opened.</h1>
+            <p role="alert">{storageError}</p>
+            <button
+              className="button primary"
+              onClick={() => setLoadAttempt((n) => n + 1)}
+            >
+              Try again
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="loading-orb" />
+            <p>Opening your saved tracker…</p>
+          </>
+        )}
+      </main>
+    );
   return (
     <div className="app-shell">
       {mobileNav && (
@@ -542,6 +664,12 @@ export default function FinanceApp({
               Get to know Slate <CircleHelp size={14} />
             </button>
           </div>
+          {mode === "local" && (
+            <button className="help-link" onClick={openBackups}>
+              <HardDriveDownload size={18} />
+              Backups & restore
+            </button>
+          )}
           <button
             className="help-link"
             onClick={() => {
@@ -558,28 +686,17 @@ export default function FinanceApp({
             <div>
               <strong>{displayName}</strong>
               <small>
-                {mode === "demo" ? "Demo workspace" : "Personal account"}
+                {mode === "demo" ? "Demo workspace" : "Saved in this browser"}
               </small>
             </div>
-            {mode === "live" ? (
+            {mode === "local" && (
               <button
                 className="icon-button"
-                aria-label="Sign out"
-                onClick={async () => {
-                  await createClient().auth.signOut();
-                  window.location.assign("/login");
-                }}
+                aria-label="Open backups"
+                onClick={openBackups}
               >
-                <LogOut size={17} />
+                <HardDriveDownload size={17} />
               </button>
-            ) : (
-              <a
-                className="icon-button"
-                href="/login"
-                aria-label="Go to sign in"
-              >
-                <LogOut size={17} />
-              </a>
             )}
           </div>
         </div>
@@ -599,6 +716,15 @@ export default function FinanceApp({
             <strong>{page}</strong>
           </div>
           <div className="topbar-actions">
+            {mode === "local" && (
+              <button
+                className="icon-button"
+                aria-label="Backups and restore"
+                onClick={openBackups}
+              >
+                <HardDriveDownload size={19} />
+              </button>
+            )}
             <div className="global-search">
               <Search size={16} />
               <input
@@ -633,7 +759,16 @@ export default function FinanceApp({
               <Eye size={14} />
               You’re exploring a demo. Changes stay in this browser tab.
             </span>
-            <a href="/login">Set up your personal tracker</a>
+            <a href="/">Open my personal tracker</a>
+          </div>
+        )}
+        {mode === "local" && (
+          <div className="local-banner">
+            <span>
+              <HardDriveDownload size={14} />
+              Saved in this browser · No login needed
+            </span>
+            <button onClick={openBackups}>Back up your records</button>
           </div>
         )}
         <main id="main-content" className="main-content">
@@ -827,7 +962,7 @@ export default function FinanceApp({
                           tickLine={false}
                           tick={{ fill: "#858b92", fontSize: 11 }}
                           tickFormatter={(v) =>
-                            v === 0 ? "₱0" : `₱${v / 1000}k`
+                            Math.abs(v) < 1000 ? `₱${v}` : `₱${v / 1000}k`
                           }
                         />
                         <Tooltip
@@ -1791,12 +1926,19 @@ export default function FinanceApp({
               <ShieldCheck size={13} />
               {mode === "demo"
                 ? "Separate demo workspace"
-                : "Your workspace is private"}
+                : "Records stay in this browser"}
               <span className="footer-divider">·</span>Philippine peso (PHP)
             </span>
           </footer>
         </main>
       </div>
+      {backupsOpen && (
+        <BackupDialog
+          state={state}
+          close={closeBackups}
+          restore={restoreBackup}
+        />
+      )}
       {form && (
         <Modal
           title={formTitle(form)}
@@ -1893,6 +2035,24 @@ export default function FinanceApp({
               your selected month. All amounts are in PHP and dates use
               Asia/Manila.
             </p>
+            {mode === "local" && (
+              <div className="notice">
+                Your records stay in this browser on this website. Use the same
+                website address and browser to reopen them. Clearing site data
+                or using a different browser starts a separate tracker. Download
+                full backups regularly, and restore them to move your records to
+                another device.
+                <button
+                  className="button secondary wide reset-demo"
+                  onClick={() => {
+                    setHelp(false);
+                    setBackupsOpen(true);
+                  }}
+                >
+                  Open backups & restore
+                </button>
+              </div>
+            )}
             {mode === "demo" && (
               <div className="notice">
                 This demo is separate from real accounts. It’s saved only in

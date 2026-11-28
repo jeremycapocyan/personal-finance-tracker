@@ -1,5 +1,147 @@
 @import "tailwindcss";
 
+.local-banner {
+  min-height: 36px;
+  padding: 8px 39px;
+  background: #eaf0f3;
+  color: #5f7483;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  border-bottom: 1px solid #dfe8ed;
+}
+.local-banner > span {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.local-banner > button {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 0;
+}
+.backup-content {
+  padding: 22px 26px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.backup-content > .notice {
+  font-size: 13px;
+}
+.backup-section {
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  gap: 10px 12px;
+  padding: 0 0 18px;
+  border-bottom: 1px solid #e9eef2;
+}
+.backup-section > button,
+.backup-file-label {
+  grid-column: 1/-1;
+}
+.backup-section-icon {
+  background: #eff3f6;
+  border: 1px solid #e3e9ee;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  color: #7b91a1;
+}
+.backup-section h3 {
+  font-size: 14px;
+  color: #506675;
+}
+.backup-section p {
+  font-size: 12px;
+  color: #6d808d;
+  margin-top: 5px;
+  line-height: 1.7;
+}
+.backup-file-label {
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #607583;
+}
+.backup-file-label input {
+  font-size: 12px;
+  padding: 9px;
+}
+.backup-preview {
+  background: #f4f7f9;
+  border: 1px solid #e0e8ee;
+  padding: 17px;
+  border-radius: 8px;
+}
+.backup-preview > div:first-child {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  overflow-wrap: anywhere;
+  color: #607988;
+  font-size: 13px;
+}
+.backup-preview > p {
+  font-size: 12px;
+  color: #718593;
+  line-height: 1.8;
+  margin: 9px 0;
+}
+.backup-preview dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 17px 0;
+}
+.backup-preview dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: #6b8291;
+}
+.backup-preview dd {
+  font-weight: 600;
+}
+.backup-preview .restore-warning {
+  color: #8a6f50;
+  margin: 14px 0;
+}
+.backup-content .modal-actions {
+  margin-top: 0;
+}
+@media (max-width: 760px) {
+  .local-banner {
+    padding: 8px 20px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 540px) {
+  .local-banner {
+    padding: 8px 16px;
+    font-size: 10px;
+  }
+  .local-banner > span {
+    max-width: 210px;
+    line-height: 1.6;
+  }
+  .local-banner > button {
+    max-width: 85px;
+    text-align: right;
+    line-height: 1.6;
+  }
+  .backup-content {
+    padding: 20px 20px 0;
+  }
+}
+
 :root {
   --bg: #f6f7f8;
   --surface: #fff;
