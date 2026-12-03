@@ -1,5 +1,5 @@
 import {
-  balance,
+  accountBalances,
   incomeOccurrences,
   occurrences,
   today,
@@ -51,19 +51,30 @@ export function projectCashFlow(
       .filter((a) => !a.archived && (a.kind === "cash" || a.kind === "bank"))
       .map((a) => a.id),
   );
+  const balances = accountBalances(state, asOf);
   const opening = [...liquid].reduce(
-    (sum, id) => sum + balance(state, id, asOf),
+    (sum, id) => sum + (balances.get(id) ?? 0),
     0,
   );
   const events: ProjectionEvent[] = [];
+  const futureAllocations = new Map<string, number>();
+  for (const e of state.entries)
+    if (e.date > asOf && e.scheduleId && e.occurrenceDate) {
+      const key = `${e.scheduleId}:${e.occurrenceDate}`;
+      futureAllocations.set(key, (futureAllocations.get(key) ?? 0) + e.amount);
+    }
   for (const o of occurrences(state, endDate, asOf)) {
-    if (o.schedule.archived || o.remaining === 0) continue;
+    const remaining = Math.max(
+      0,
+      o.remaining - (futureAllocations.get(`${o.schedule.id}:${o.date}`) ?? 0),
+    );
+    if (o.schedule.archived || remaining === 0) continue;
     events.push({
       id: `${o.schedule.id}:${o.date}`,
       date: o.date < asOf ? asOf : o.date,
       expectedDate: o.date,
       name: o.schedule.name,
-      delta: -o.remaining,
+      delta: -remaining,
       source: o.schedule.kind as "bill" | "card",
       occurrence: o,
       runningBalance: 0,
@@ -75,7 +86,13 @@ export function projectCashFlow(
   const overdueIncome = plannedIncome.filter((o) => o.date < asOf);
   if (includeIncome)
     for (const o of plannedIncome) {
+      const remaining = Math.max(
+        0,
+        o.remaining -
+          (futureAllocations.get(`${o.schedule.id}:${o.date}`) ?? 0),
+      );
       if (
+        remaining === 0 ||
         o.date < asOf ||
         !o.schedule.destinationAccountId ||
         !liquid.has(o.schedule.destinationAccountId)
@@ -86,16 +103,16 @@ export function projectCashFlow(
         date: o.date,
         expectedDate: o.date,
         name: o.schedule.name,
-        delta: o.remaining,
+        delta: remaining,
         source: "income",
         occurrence: o,
         runningBalance: 0,
       });
     }
-  // Future-dated ledger entries have not affected today's balance yet. Linked
-  // schedules already supply their event, so don't count those entries twice.
+  // Imported future-dated linked entries supersede the allocated portion of a
+  // schedule and use their explicit posting date, without counting it twice.
   for (const e of state.entries) {
-    if (e.date <= asOf || e.date > endDate || e.scheduleId) continue;
+    if (e.date <= asOf || e.date > endDate) continue;
     const delta = e.lines
       .filter((l) => liquid.has(l.accountId))
       .reduce((sum, l) => sum + l.debit - l.credit, 0);

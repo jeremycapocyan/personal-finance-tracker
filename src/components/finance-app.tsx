@@ -45,14 +45,16 @@ import {
 import type { LucideIcon } from "lucide-react";
 import {
   applyCommand,
-  balance,
+  accountBalances,
   cashAccounts,
   dateLabel,
-  debtRemaining,
   money,
   occurrences,
-  today,
 } from "@/lib/finance";
+import { validateState } from "@/lib/backups";
+import { ledgerHealth } from "@/lib/reconciliation";
+import BalanceCheck, { LedgerCheck, TrialBalance } from "./balance-check";
+import { useToday } from "./use-today";
 import {
   chartData,
   monthlyCoverage,
@@ -126,13 +128,14 @@ export default function FinanceApp({
   initialState: FinanceState;
   mode: "demo" | "local";
 }) {
+  const asOf = useToday();
   const [state, setState] = useState(initialState);
   const [storageReady, setStorageReady] = useState(mode === "demo"),
     [storageError, setStorageError] = useState(""),
     [backupsOpen, setBackupsOpen] = useState(false),
     [loadAttempt, setLoadAttempt] = useState(0);
   const [page, setPage] = useState<Page>("Overview"),
-    [month, setMonth] = useState(today().slice(0, 7));
+    [month, setMonth] = useState(asOf.slice(0, 7));
   const [isMobile, setIsMobile] = useState(false);
   const [form, setForm] = useState<FormSpec | null>(null),
     [busy, setBusy] = useState(false),
@@ -266,7 +269,7 @@ export default function FinanceApp({
             parsed.debts &&
             parsed.schedules
           )
-            setState(parsed);
+            setState(validateState(parsed));
         }
       } catch {
         /* A fresh demo is always available. */
@@ -295,45 +298,82 @@ export default function FinanceApp({
     closeHelp = useCallback(() => setHelp(false), []),
     closeDelete = useCallback(() => setDeleteEntry(null), []),
     closeBackups = useCallback(() => setBackupsOpen(false), []);
-  const totals = overview(state),
-    period = periodTotals(state, month),
-    spending = spendingData(state, month);
-  const allOccurrences = useMemo(() => occurrences(state), [state]);
-  const coverage = useMemo(() => monthlyCoverage(state, month), [state, month]);
+  const balances = useMemo(() => accountBalances(state, asOf), [state, asOf]);
+  const totals = useMemo(
+    () => overview(state, asOf, balances),
+    [state, asOf, balances],
+  );
+  const health = useMemo(
+    () => ledgerHealth(state, asOf, balances),
+    [state, asOf, balances],
+  );
+  const period = useMemo(
+    () => periodTotals(state, month, asOf),
+    [state, month, asOf],
+  );
+  const spending = useMemo(
+    () => spendingData(state, month, asOf),
+    [state, month, asOf],
+  );
+  const flowChart = useMemo(
+    () => chartData(state, month, asOf),
+    [state, month, asOf],
+  );
+  const owingStatus = useMemo(() => {
+    const result = new Map(
+      state.debts.map((d) => [d.id, { remaining: 0, start: "" }]),
+    );
+    for (const e of state.entries) {
+      const item = e.debtId ? result.get(e.debtId) : undefined;
+      if (!item) continue;
+      if (e.kind !== "repayment") item.start = e.date;
+      if (e.date <= asOf)
+        item.remaining += e.kind === "repayment" ? -e.amount : e.amount;
+    }
+    return result;
+  }, [state, asOf]);
+  const allOccurrences = useMemo(
+    () => occurrences(state, undefined, asOf),
+    [state, asOf],
+  );
+  const coverage = useMemo(
+    () => monthlyCoverage(state, month, asOf),
+    [state, month, asOf],
+  );
   const monthlyOccurrences = coverage.monthlyItems;
   const upcoming = allOccurrences.filter(
     (o) => o.remaining > 0 && !o.schedule.archived,
   );
-  const overdue = upcoming.filter((o) => o.date < today());
-  const accountName = (id: string) =>
-    state.accounts.find((a) => a.id === id)?.name ?? "Account";
+  const overdue = upcoming.filter((o) => o.date < asOf);
+  const accountNames = useMemo(
+    () => new Map(state.accounts.map((a) => [a.id, a.name])),
+    [state.accounts],
+  );
+  const accountName = (id: string) => accountNames.get(id) ?? "Account";
+  const orderedEntries = useMemo(
+    () =>
+      [...state.entries].reverse().sort((a, b) => b.date.localeCompare(a.date)),
+    [state.entries],
+  );
   const displayedEntries = useMemo(
     () =>
-      state.entries
-        .filter(
-          (e) =>
-            e.date.startsWith(month) &&
-            (kindFilter === "all" || e.kind === kindFilter) &&
-            (accountFilter === "all" ||
-              e.lines.some((l) => l.accountId === accountFilter)) &&
-            `${e.description} ${e.payee} ${accountName(e.accountId)} ${accountName(e.offsetAccountId)}`
-              .toLowerCase()
-              .includes(query.toLowerCase()),
-        )
-        .sort(
-          (a, b) =>
-            b.date.localeCompare(a.date) ||
-            state.entries.indexOf(b) - state.entries.indexOf(a),
-        ),
-    [state, month, kindFilter, accountFilter, query],
+      orderedEntries.filter(
+        (e) =>
+          e.date.startsWith(month) &&
+          (kindFilter === "all" || e.kind === kindFilter) &&
+          (accountFilter === "all" ||
+            e.lines.some((l) => l.accountId === accountFilter)) &&
+          `${e.description} ${e.payee} ${accountName(e.accountId)} ${accountName(e.offsetAccountId)}`
+            .toLowerCase()
+            .includes(query.toLowerCase()),
+      ),
+    [orderedEntries, accountNames, month, kindFilter, accountFilter, query],
   );
-  const recentEntries = state.entries
-    .filter((e) => e.date.startsWith(month) && e.date <= today())
-    .sort(
-      (a, b) =>
-        b.date.localeCompare(a.date) ||
-        state.entries.indexOf(b) - state.entries.indexOf(a),
-    );
+  const recentEntries = useMemo(
+    () =>
+      orderedEntries.filter((e) => e.date.startsWith(month) && e.date <= asOf),
+    [orderedEntries, month, asOf],
+  );
   useEffect(() => {
     setTransactionPage((p) =>
       Math.min(p, Math.max(1, Math.ceil(displayedEntries.length / 10))),
@@ -366,7 +406,7 @@ export default function FinanceApp({
       setQuery("");
       setAccountFilter("all");
       setKindFilter("all");
-      setMonth(today().slice(0, 7));
+      setMonth(asOf.slice(0, 7));
       setToast("Backup restored and saved in this browser.");
     } catch (error) {
       await refreshAfterConflict(error);
@@ -841,8 +881,8 @@ export default function FinanceApp({
                               ? "debt"
                               : "transaction",
                     defaultDate:
-                      page === "Projections" || month === today().slice(0, 7)
-                        ? today()
+                      page === "Projections" || month === asOf.slice(0, 7)
+                        ? asOf
                         : `${month}-01`,
                   })
                 }
@@ -913,7 +953,7 @@ export default function FinanceApp({
                 setForm({
                   type: "schedule",
                   defaultDate:
-                    month === today().slice(0, 7) ? today() : `${month}-01`,
+                    month === asOf.slice(0, 7) ? asOf : `${month}-01`,
                 })
               }
               onManage={
@@ -931,14 +971,14 @@ export default function FinanceApp({
                   title="Available balance"
                   value={money(totals.available)}
                   icon={Wallet}
-                  subtitle="Across cash & bank accounts"
+                  subtitle="Across active cash & bank accounts"
                   featured
                 />
                 <Stat
                   title="Income this month"
                   value={money(period.income)}
                   icon={ArrowDownLeft}
-                  subtitle={`${state.entries.filter((e) => e.kind === "income" && e.date.startsWith(month) && e.date <= today()).length} income transactions`}
+                  subtitle={`${state.entries.filter((e) => e.kind === "income" && e.date.startsWith(month) && e.date <= asOf).length} income transactions`}
                   tone="green"
                 />
                 <Stat
@@ -954,6 +994,10 @@ export default function FinanceApp({
                   subtitle="Everything you own, less what you owe"
                 />
               </div>
+              <LedgerCheck
+                health={health}
+                onReview={() => navigate("Accounts")}
+              />
               <div className="overview-grid">
                 <section className="panel cashflow-panel">
                   <div className="panel-heading">
@@ -990,7 +1034,7 @@ export default function FinanceApp({
                       minWidth={0}
                     >
                       <BarChart
-                        data={chartData(state, month)}
+                        data={flowChart}
                         barGap={5}
                         margin={{ top: 15, right: 0, bottom: 0, left: -12 }}
                       >
@@ -1166,11 +1210,11 @@ export default function FinanceApp({
                           <span>
                             <strong>{o.schedule.name}</strong>
                             <small
-                              className={o.date < today() ? "danger-text" : ""}
+                              className={o.date < asOf ? "danger-text" : ""}
                             >
-                              {o.date < today()
+                              {o.date < asOf
                                 ? "Overdue · "
-                                : o.date === today()
+                                : o.date === asOf
                                   ? "Due today · "
                                   : "Due "}
                               {dateLabel(o.date)}
@@ -1233,7 +1277,7 @@ export default function FinanceApp({
                       <span>
                         <small>{a.name}</small>
                         <strong>
-                          {money(balance(state, a.id))}
+                          {money(balances.get(a.id) ?? 0)}
                           {a.kind === "credit_card" && <em> owed</em>}
                         </strong>
                       </span>
@@ -1282,7 +1326,7 @@ export default function FinanceApp({
                         {money(
                           state.accounts
                             .filter((a) => a.type === type)
-                            .reduce((n, a) => n + balance(state, a.id), 0),
+                            .reduce((n, a) => n + (balances.get(a.id) ?? 0), 0),
                           true,
                         )}
                       </strong>
@@ -1388,18 +1432,19 @@ export default function FinanceApp({
 
           {page === "Accounts" && (
             <>
+              <BalanceCheck state={state} />
               <div className="stats-grid three">
                 <Stat
                   title="Cash on hand"
                   value={money(totals.cash)}
                   icon={Wallet}
-                  subtitle="Ready when you need it"
+                  subtitle="Across active cash accounts"
                 />
                 <Stat
                   title="In the bank"
                   value={money(totals.bank)}
                   icon={Building2}
-                  subtitle="Across all your bank accounts"
+                  subtitle="Across active bank accounts"
                 />
                 <Stat
                   title="Credit card balance"
@@ -1457,7 +1502,7 @@ export default function FinanceApp({
                           {a.archived ? " · archived" : ""}
                         </span>
                         <h3>{a.name}</h3>
-                        <strong>{money(balance(state, a.id))}</strong>
+                        <strong>{money(balances.get(a.id) ?? 0)}</strong>
                         <footer>
                           <span>
                             {a.kind === "credit_card"
@@ -1492,6 +1537,8 @@ export default function FinanceApp({
                 <span>
                   Balances are calculated from your ledger. Add an opening
                   balance through Transactions to record money you already had.
+                  Archived funds remain in net worth; use Show archived to
+                  review them.
                 </span>
               </div>
             </>
@@ -1755,7 +1802,9 @@ export default function FinanceApp({
                       </thead>
                       <tbody>
                         {state.debts.map((d) => {
-                          const remaining = debtRemaining(state, d);
+                          const status = owingStatus.get(d.id)!;
+                          const remaining = status.remaining;
+                          const planned = status.start > asOf;
                           return (
                             <tr key={d.id}>
                               <td>
@@ -1769,7 +1818,11 @@ export default function FinanceApp({
                                   </span>
                                   <span>
                                     <strong>{d.person}</strong>
-                                    <small>{d.notes || "Personal owing"}</small>
+                                    <small>
+                                      {planned
+                                        ? `Planned for ${dateLabel(status.start, true)}`
+                                        : d.notes || "Personal owing"}
+                                    </small>
                                   </span>
                                 </div>
                               </td>
@@ -1790,7 +1843,7 @@ export default function FinanceApp({
                                 {d.dueDate ? (
                                   <span
                                     className={
-                                      d.dueDate < today() && remaining
+                                      d.dueDate < asOf && remaining
                                         ? "danger-text"
                                         : ""
                                     }
@@ -1816,7 +1869,9 @@ export default function FinanceApp({
                                     <Pencil size={14} />
                                     Edit
                                   </button>
-                                  {remaining > 0 ? (
+                                  {planned ? (
+                                    <Badge>Planned</Badge>
+                                  ) : remaining > 0 ? (
                                     <button
                                       className="button secondary small"
                                       onClick={() =>
@@ -1848,6 +1903,7 @@ export default function FinanceApp({
 
           {page === "Chart of accounts" && (
             <>
+              <TrialBalance health={health} />
               <div className="chart-summary">
                 {(
                   [
@@ -1874,7 +1930,7 @@ export default function FinanceApp({
                       {money(
                         state.accounts
                           .filter((a) => a.type === type)
-                          .reduce((n, a) => n + balance(state, a.id), 0),
+                          .reduce((n, a) => n + (balances.get(a.id) ?? 0), 0),
                         true,
                       )}
                     </strong>
@@ -1952,7 +2008,7 @@ export default function FinanceApp({
                               {a.kind.replaceAll("_", " ")}
                             </td>
                             <td className="align-right amount">
-                              {money(balance(state, a.id))}
+                              {money(balances.get(a.id) ?? 0)}
                             </td>
                             <td>
                               <span
@@ -2105,6 +2161,16 @@ export default function FinanceApp({
               repayments. Existing owings use opening equity, so no cash
               movement is invented.
             </p>
+            <h3>Check the balances</h3>
+            <p>
+              Overview checks that debit and credit balances match. Open
+              Accounts to compare the tracker with counted cash or a bank/card
+              closing statement for the same date. A difference needs
+              investigation; the comparison does not invent an adjustment. Chart
+              of accounts includes a full trial balance. Archived cash stays in
+              net worth, but is excluded from available funds and payment
+              coverage.
+            </p>
             <h3>A few useful details</h3>
             <p>
               Dashboard balances are current. Monthly charts show activity for
@@ -2142,7 +2208,7 @@ export default function FinanceApp({
                     setQuery("");
                     setAccountFilter("all");
                     setKindFilter("all");
-                    setMonth(today().slice(0, 7));
+                    setMonth(asOf.slice(0, 7));
                     setToast("Demo reset to the sample workspace.");
                   }}
                 >

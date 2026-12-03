@@ -4353,3 +4353,115 @@ td strong,
     gap: 16px;
   }
 }
+/* Ledger verification and real balance comparisons */
+.ledger-check {
+  padding: 22px 24px;
+  margin-bottom: 24px;
+}
+.ledger-check-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.ledger-check-heading > div {
+  flex: 1;
+}
+.ledger-check h2 {
+  font-size: 18px;
+  margin: 0 0 6px;
+}
+.ledger-check-heading p {
+  font-size: 14px;
+  color: #707a83;
+  line-height: 1.6;
+  margin: 0;
+}
+.ledger-check-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  padding: 20px 0;
+}
+.ledger-check-totals span,
+.comparison-result > div {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  font-size: 14px;
+  color: #707a83;
+}
+.ledger-check-totals strong,
+.comparison-result strong {
+  color: #34404a;
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.ledger-attention {
+  padding: 14px 16px;
+  background: #fff8ed;
+  color: #8d622c;
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: 1.7;
+  margin-bottom: 15px;
+}
+.account-comparison,
+.trial-balance {
+  margin-bottom: 24px;
+}
+.comparison-fields {
+  padding: 0 24px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+.comparison-fields .field {
+  min-width: 0;
+}
+.comparison-result {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  padding: 12px 24px 20px;
+}
+.comparison-result > .badge {
+  width: fit-content;
+  grid-column: 1/-1;
+}
+.comparison-message {
+  margin: 0 24px 16px;
+}
+.trial-balance tfoot th,
+.trial-balance tfoot td {
+  border-top: 1px solid var(--line);
+  padding: 18px;
+  background: #fafbfc;
+}
+@media (max-width: 760px) {
+  .ledger-check {
+    padding: 20px;
+  }
+  .ledger-check-heading {
+    flex-wrap: wrap;
+  }
+  .ledger-check-heading > div {
+    min-width: 180px;
+  }
+  .ledger-check-heading > .button {
+    margin-top: 5px;
+  }
+  .ledger-check-totals {
+    gap: 12px;
+  }
+  .ledger-check-totals strong,
+  .comparison-result strong {
+    font-size: 16px;
+  }
+  .comparison-fields,
+  .comparison-result {
+    grid-template-columns: 1fr;
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+}

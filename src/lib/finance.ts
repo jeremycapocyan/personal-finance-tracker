@@ -11,20 +11,24 @@ import type {
   Schedule,
 } from "./types";
 
-export const today = () =>
-  new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Manila",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-export const money = (centavos: number, compact = false) =>
+const manilaDateFormat = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Manila",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+export const today = () => manilaDateFormat.format(new Date());
+const currencyFormat = (compact: boolean) =>
   new Intl.NumberFormat("en-PH", {
     style: "currency",
     currency: "PHP",
     minimumFractionDigits: compact ? 0 : 2,
     maximumFractionDigits: compact ? 0 : 2,
-  }).format(centavos / 100);
+  });
+const pesoFormat = currencyFormat(false),
+  compactPesoFormat = currencyFormat(true);
+export const money = (centavos: number, compact = false) =>
+  (compact ? compactPesoFormat : pesoFormat).format(centavos / 100);
 export function cents(input: string) {
   if (!/^\d+(\.\d{1,2})?$/.test(input.trim()))
     throw new Error("Enter an amount with no more than two decimal places.");
@@ -35,13 +39,19 @@ export function cents(input: string) {
   return value;
 }
 export const uid = () => crypto.randomUUID();
-export const dateLabel = (date: string, long = false) =>
-  new Date(`${date}T12:00:00+08:00`).toLocaleDateString("en-PH", {
+const labelFormat = (long: boolean) =>
+  new Intl.DateTimeFormat("en-PH", {
     month: long ? "long" : "short",
     day: "numeric",
     ...(long ? { year: "numeric" } : {}),
     timeZone: "Asia/Manila",
   });
+const shortDateFormat = labelFormat(false),
+  longDateFormat = labelFormat(true);
+export const dateLabel = (date: string, long = false) =>
+  (long ? longDateFormat : shortDateFormat).format(
+    new Date(`${date}T12:00:00+08:00`),
+  );
 export function validDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00Z`);
@@ -54,6 +64,26 @@ export function validDate(value: string) {
 }
 export const normalDebit = (type: AccountType) =>
   type === "asset" || type === "expense";
+/** Calculate all account balances in one ledger pass, in integer centavos. */
+export function accountBalances(
+  state: FinanceState,
+  asOf = today(),
+  from = "1900-01-01",
+) {
+  const amounts = new Map(state.accounts.map((a) => [a.id, 0]));
+  for (const entry of state.entries) {
+    if (entry.date > asOf || entry.date < from) continue;
+    for (const line of entry.lines)
+      amounts.set(
+        line.accountId,
+        (amounts.get(line.accountId) ?? 0) + line.debit - line.credit,
+      );
+  }
+  for (const account of state.accounts)
+    if (!normalDebit(account.type))
+      amounts.set(account.id, -(amounts.get(account.id) ?? 0) || 0);
+  return amounts;
+}
 export function balance(state: FinanceState, id: string, asOf = today()) {
   const account = state.accounts.find((a) => a.id === id);
   if (!account) return 0;
@@ -72,11 +102,7 @@ export const cashAccounts = (state: FinanceState) =>
   state.accounts.filter(
     (a) => !a.archived && (a.kind === "cash" || a.kind === "bank"),
   );
-export function debtRemaining(
-  state: FinanceState,
-  debt: Debt,
-  asOf = "2200-12-31",
-) {
+export function debtRemaining(state: FinanceState, debt: Debt, asOf = today()) {
   return state.entries
     .filter((e) => e.debtId === debt.id && e.date <= asOf)
     .reduce(
@@ -388,7 +414,9 @@ export function applyCommand(
       previous &&
       (previous.kind === "receivable" || previous.kind === "payable") &&
       state.debts.some(
-        (d) => d.direction === previous.kind && debtRemaining(state, d) > 0,
+        (d) =>
+          d.direction === previous.kind &&
+          debtRemaining(state, d, "2200-12-31") > 0,
       )
     )
       throw new Error(
@@ -428,6 +456,7 @@ export function applyCommand(
     if (
       e.debtId ||
       e.scheduleId ||
+      e.occurrenceDate ||
       !["income", "expense", "transfer", "opening"].includes(e.kind)
     )
       throw new Error("Use the dedicated payment or owing form.");
@@ -567,7 +596,7 @@ export function applyCommand(
     );
     if (!origin || command.date < origin.date)
       throw new Error("Repayment cannot predate the owing.");
-    if (command.amount > debtRemaining(state, debt))
+    if (command.amount > debtRemaining(state, debt, "2200-12-31"))
       throw new Error("Repayment exceeds the outstanding balance.");
     if (command.date > today())
       throw new Error("Record repayments on or before today.");

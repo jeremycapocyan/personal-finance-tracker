@@ -118,7 +118,7 @@ export class LocalWorkspaceStore {
         ...current,
         revision: current.revision + 1,
         updatedAt: new Date().toISOString(),
-        state: applyCommand(current.state, command),
+        state: validateState(applyCommand(current.state, command)),
       };
     });
   }

@@ -49,10 +49,31 @@ Deployments update the application code without replacing the browser's IndexedD
 - Edit an owing’s person, notes, due date, original amount, transaction date, and source account. Its original ledger entry and balances update together. Direction can change before repayments; afterward, amounts cannot fall below total repayments and the owing cannot move after a repayment date.
 - Editable Assets, Liabilities, Equity, Income, and Expenses accounts, with account type protection and archiving.
 - Persistent browser storage, cross-tab refresh, conflict detection, and full JSON backup export/import.
+- Ledger health checks, a complete trial balance, and dated cash/bank/card statement comparisons without automatic adjustments.
 
 CSV exports contain the filtered transaction list. Use the full JSON backup to restore the complete tracker.
 
 ## Accounting
+
+### Checking that balances are accurate
+
+Overview shows a ledger check with matching debit/credit balances, their difference, negative cash/bank warnings, and archived cash/bank balances that need review. Chart of accounts includes a trial balance and the accounting equation: assets = liabilities + opening equity + income − expenses. These checks establish internal consistency; they cannot confirm that every real transaction was entered.
+
+In **Accounts**, choose an account and a date under **Compare with your real balance**, then enter counted cash or the closing balance from a bank/card statement for that same date. The tool shows the tracker balance and the difference in exact centavos. A card amount owed is positive; a card credit balance is negative. Comparisons are temporary and are not saved. They never insert an automatic adjustment. Investigate missing/duplicate transactions, incorrect dates, transfers, and opening balances before correcting the ledger.
+
+Available money consistently includes active cash/bank accounts in Overview, bill coverage, and projections. Archived funds remain in net worth and accounting reports. Future owings are marked Planned and have zero current outstanding balance until their transaction date. Open tabs refresh dated reports when the Manila date changes or the tab becomes visible.
+
+All account balances are aggregated in one pass, report lookups use account maps, and charts/filters are memoized. Backup validation reuses schedule occurrence dates and repayment groups. New writes validate the complete resulting workspace before committing, preventing a malformed link or an oversized ledger from being saved and failing at the next opening. Aggregate values must stay within JavaScript's exact integer range.
+
+Recommended tracking routine:
+
+1. Choose an opening date and enter each cash/bank balance and card amount owed once. Do not also enter transactions already included in that opening balance.
+2. Enter actual income/expenses and both ends of a transfer as one Transfer. Record card purchases as expenses; card payments reduce the liability without becoming expenses again.
+3. Record bill payments and expected-income receipts from their calendars so their remaining amounts update. Do not enter the same payment a second time as an unrelated transaction.
+4. Compare each account against the same date's statement or counted cash. Review differences rather than forcing a balancing entry.
+5. Review overdue bills, partial income receipts, owings, and the future cash-flow timeline regularly, then download a full backup.
+
+Useful next improvements are saved reconciliation history, bank CSV import with duplicate review, and a separate everyday-spending budget. Cloud synchronization with protected access is another option if multiple-device access is needed; the current tracker remains browser-only.
 
 ### Future projections and expected income
 

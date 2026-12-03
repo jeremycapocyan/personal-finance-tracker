@@ -59,7 +59,30 @@ export function validateState(input: unknown): FinanceState {
   const paymentTotals = new Map<string, number>(),
     principal = new Map<string, number>(),
     repayments = new Map<string, number>(),
+    repaymentEntries = new Map<string, FinanceState["entries"]>(),
     origins = new Map<string, FinanceState["entries"][number]>();
+  const occurrenceLimits = new Map<string, string>(),
+    dateCache = new Map<string, Set<string>>();
+  for (const entry of state.entries)
+    if (entry.scheduleId && entry.occurrenceDate) {
+      const previous = occurrenceLimits.get(entry.scheduleId);
+      if (!previous || entry.occurrenceDate > previous)
+        occurrenceLimits.set(entry.scheduleId, entry.occurrenceDate);
+    }
+  const hasOccurrence = (
+    schedule: FinanceState["schedules"][number],
+    date: string,
+  ) => {
+    let dates = dateCache.get(schedule.id);
+    if (!dates) {
+      dates = new Set(
+        occurrenceDates(schedule, occurrenceLimits.get(schedule.id) ?? date),
+      );
+      dateCache.set(schedule.id, dates);
+    }
+    return dates.has(date);
+  };
+  let totalAmount = 0;
   for (const a of state.accounts) {
     ensure(
       !["cash", "bank", "receivable"].includes(a.kind) || a.type === "asset",
@@ -97,6 +120,11 @@ export function validateState(input: unknown): FinanceState {
     );
   }
   for (const e of state.entries) {
+    totalAmount += e.amount;
+    ensure(
+      Number.isSafeInteger(totalAmount),
+      "The ledger is too large for exact centavo calculations.",
+    );
     const a = accounts.get(e.accountId),
       b = accounts.get(e.offsetAccountId);
     ensure(
@@ -135,9 +163,7 @@ export function validateState(input: unknown): FinanceState {
           "An income receipt references an invalid schedule.",
         );
         ensure(
-          occurrenceDates(schedule, e.occurrenceDate).includes(
-            e.occurrenceDate,
-          ),
+          hasOccurrence(schedule, e.occurrenceDate),
           "An income receipt references a nonexistent expected date.",
         );
       }
@@ -173,6 +199,9 @@ export function validateState(input: unknown): FinanceState {
       if (e.kind === "repayment") {
         ensure(cash, "A repayment needs a cash or bank account.");
         repayments.set(debt.id, (repayments.get(debt.id) ?? 0) + e.amount);
+        const rows = repaymentEntries.get(debt.id) ?? [];
+        rows.push(e);
+        repaymentEntries.set(debt.id, rows);
         if (debt.direction === "receivable") {
           debitId = a.id;
           creditId = b.id;
@@ -209,7 +238,7 @@ export function validateState(input: unknown): FinanceState {
         "A payment has an invalid type.",
       );
       ensure(
-        occurrenceDates(schedule, e.occurrenceDate).includes(e.occurrenceDate),
+        hasOccurrence(schedule, e.occurrenceDate),
         "A payment references a nonexistent due date.",
       );
     }
@@ -249,13 +278,10 @@ export function validateState(input: unknown): FinanceState {
       "An owing is missing its original entry or has been overpaid.",
     );
     ensure(
-      state.entries
-        .filter((e) => e.debtId === d.id && e.kind === "repayment")
-        .every(
-          (e) =>
-            e.date >= origin.date &&
-            e.offsetAccountId === origin.offsetAccountId,
-        ),
+      (repaymentEntries.get(d.id) ?? []).every(
+        (e) =>
+          e.date >= origin.date && e.offsetAccountId === origin.offsetAccountId,
+      ),
       "A repayment does not match its original owing.",
     );
   }

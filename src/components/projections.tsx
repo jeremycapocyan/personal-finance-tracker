@@ -17,7 +17,8 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { dateLabel, incomeOccurrences, money, today } from "@/lib/finance";
+import { dateLabel, incomeOccurrences, money } from "@/lib/finance";
+import { useToday } from "./use-today";
 import {
   advanceDays,
   projectCashFlow,
@@ -35,8 +36,9 @@ export default function Projections({
   state: FinanceState;
   openForm: (spec: FormSpec) => void;
 }) {
-  const asOf = today();
-  const [end, setEnd] = useState(() => advanceDays(asOf, 90));
+  const asOf = useToday();
+  const [chosenEnd, setEnd] = useState(() => advanceDays(asOf, 90));
+  const end = chosenEnd < asOf ? asOf : chosenEnd;
   const [includeIncome, setIncludeIncome] = useState(true);
   const [page, setPage] = useState(1);
   const [incomePage, setIncomePage] = useState(1);
